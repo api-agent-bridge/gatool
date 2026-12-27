@@ -64,7 +64,7 @@ class StdioStreamTests {
 
 	@Test
 	void initialize_clientAskingForASupersededRevision_shouldAnswerWithTheNewestGAToolServes() throws Exception {
-		// MCP Java SDK 2.0.0 leaves the JSON-RPC batches 2025-03-26 requires unparsed, so
+		// MCP Java SDK 2.2.1 leaves the JSON-RPC batches 2025-03-26 requires unparsed, so
 		// GATool refuses that revision over HTTP and the stdio transport has to refuse it
 		// too. The SDK's own list carries it, and reaching GATool's list needs a
 		// transport provider GATool built, so this fails whenever that wiring stops

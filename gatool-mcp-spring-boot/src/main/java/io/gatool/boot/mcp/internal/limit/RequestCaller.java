@@ -80,7 +80,7 @@ import io.gatool.boot.internal.credentials.TokenFingerprint;
  *
  * <p>
  * The MCP Java SDK offers {@code McpTransportContextExtractor}, which would put the
- * caller into the transport context the handler receives, and Spring AI 2.0.1 builds its
+ * caller into the transport context the handler receives, and Spring AI 2.1.1 builds its
  * WebMVC transports without one. GATool builds both transports itself, for the session
  * cap and the error bodies, so an extractor is one call on each of the two builders, and
  * this release still reads the caller from the thread.

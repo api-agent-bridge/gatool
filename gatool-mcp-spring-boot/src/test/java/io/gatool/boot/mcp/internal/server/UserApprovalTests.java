@@ -221,6 +221,21 @@ class UserApprovalTests {
 		assertThat(verdict.answer()).doesNotContain("secret internals").doesNotContain("IllegalStateException");
 	}
 
+	@Test
+	void ask_clientThatClosesItsSession_shouldAnswerFailedAndLogOneWarning(CapturedOutput output) {
+		FakeLoggableSession session = new FakeLoggableSession(() -> Mono.error(new RuntimeException("Stream closed")));
+
+		UserApproval.Verdict verdict = UserApproval.ask(tool("Read the movies?"), Map.of(),
+				exchange(session, McpSchema.ClientCapabilities.builder().elicitation().build()), SETTINGS);
+
+		assertThat(verdict.outcome()).isEqualTo("elicitation-failed");
+		assertThat(output).contains("WARN")
+			.contains("The client closed its session before the user answered the confirmation for topRatedMovies, so "
+					+ "the API was not called.")
+			.doesNotContain("ERROR")
+			.doesNotContain("java.lang.RuntimeException");
+	}
+
 	// The timeout runs the test on a thread of its own, so a walk that loops fails the
 	// test after 10 seconds.
 	@Test

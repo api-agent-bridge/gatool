@@ -167,7 +167,7 @@ public final class OperationFileParser {
 	// An empty file, or one holding comments alone, fails on '<EOF>', a message that
 	// sends a reader to look for a syntax error in an empty file. A string ahead of a
 	// definition keyword is the description the September 2025 edition of GraphQL added
-	// to operations and fragments. graphql-java 25.0 parses the edition before it and
+	// to operations and fragments. graphql-java 26.2 parses the edition before it and
 	// blames the string, so the sentence says which syntax carries the description GATool
 	// reads. Once graphql-java parses the edition, the description belongs in the AST and
 	// this sentence goes.
@@ -184,7 +184,7 @@ public final class OperationFileParser {
 		}
 		String problem = "has invalid GraphQL syntax: " + ex.getMessage();
 		if (isDescriptionAheadOfADefinition(content, ex)) {
-			return problem + ". graphql-java 25.0 predates the September 2025 syntax for describing an operation "
+			return problem + ". graphql-java 26.2 predates the September 2025 syntax for describing an operation "
 					+ "or a fragment with a string ahead of it, and a # comment line directly above the operation "
 					+ "carries the description GATool reads";
 		}

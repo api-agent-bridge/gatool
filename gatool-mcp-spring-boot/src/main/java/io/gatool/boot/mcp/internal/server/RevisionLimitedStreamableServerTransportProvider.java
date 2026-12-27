@@ -30,7 +30,7 @@ import io.gatool.boot.mcp.internal.transport.McpRevisions;
  *
  * <p>
  * A stateful server reads its revisions from the transport provider, and the SDK's
- * default list carries 2025-03-26, which MCP Java SDK 2.0.0 cannot serve in full because
+ * default list carries 2025-03-26, which MCP Java SDK 2.2.1 cannot serve in full because
  * that revision requires JSON-RPC batches. The compliance filter refuses a request under
  * that revision, so a session that agreed to it during {@code initialize} would be stuck.
  * This wrapper hands the server the list the filter accepts.

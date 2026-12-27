@@ -40,12 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * JSON-RPC 2.0 section 5 requires a Response object for every call, and reserves
  * {@code -32601} for a method that does not exist. This server serves tools, so it
- * advertises tools alone, and MCP Java SDK 2.0.0 then leaves resources, prompts and
- * completions without a handler. Its stateless handler raises an error for such a method
- * before the step that turns an error into a response, so left to the SDK the answer is
- * HTTP 500 carrying a serialized Java exception: no {@code jsonrpc}, no {@code id} to
- * match the request with, and a stack trace of internal class, file and line names on the
- * wire.
+ * advertises tools alone, and the MCP Java SDK then leaves resources, prompts and
+ * completions without a handler.
  *
  * <p>
  * A client that probes {@code resources/list} and {@code prompts/list} whatever the

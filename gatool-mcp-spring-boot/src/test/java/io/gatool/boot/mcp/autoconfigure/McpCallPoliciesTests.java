@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class McpCallPoliciesTests {
 
 	// The fallback comes from Spring AI's McpServerProperties, which holds 20 seconds in
-	// Spring AI 2.0.1. ElicitationSettings holds the same 20 seconds as a plain constant
+	// Spring AI 2.1.1. ElicitationSettings holds the same 20 seconds as a plain constant
 	// for a transport that cannot ask, so this test fails on the Spring AI release that
 	// changes the default, where that constant and the README's "20 seconds by default"
 	// need to follow.

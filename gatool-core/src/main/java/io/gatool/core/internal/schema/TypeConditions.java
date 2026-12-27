@@ -94,7 +94,7 @@ final class TypeConditions {
 			return Set.of(object.getName());
 		}
 		if (type instanceof GraphQLInterfaceType interfaceType) {
-			return schema.getImplementations(interfaceType)
+			return Implementations.of(schema, interfaceType)
 				.stream()
 				.map(GraphQLObjectType::getName)
 				.collect(Collectors.toSet());

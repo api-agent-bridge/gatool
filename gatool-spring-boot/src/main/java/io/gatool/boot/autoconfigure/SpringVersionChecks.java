@@ -39,8 +39,8 @@ final class SpringVersionChecks {
 	}
 
 	/**
-	 * Warns where this application runs Spring Boot outside 4.1.x, or Spring AI outside
-	 * 2.0.x from 2.0.1, naming the tested lines and the versions found.
+	 * Warns where this application runs Spring Boot outside 4.2.x, or Spring AI outside
+	 * 2.1.x, naming the tested lines and the versions found.
 	 * @param springBootVersion the version {@code SpringBootVersion.getVersion()}
 	 * returned
 	 * @param springAiVersion the {@code Implementation-Version} of the Spring AI jar that
@@ -48,7 +48,7 @@ final class SpringVersionChecks {
 	 * from the classpath or its manifest leaves that entry out
 	 */
 	// A warning fits better than a stop: a team on a newer line runs an untested
-	// combination, and a stop would block an application on Spring Boot 4.2 the day that
+	// combination, and a stop would block an application on Spring Boot 4.3 the day that
 	// line ships. The check reads both versions as parameters instead of the classpath
 	// itself, so a test hands it every case, the way requireTheJvmForDynamicTools takes
 	// the native-image detector's answer.
@@ -63,13 +63,13 @@ final class SpringVersionChecks {
 				: "a version of Spring Boot that GATool could not read";
 		String aiFound = (springAiVersion != null) ? "Spring AI " + springAiVersion
 				: "a version of Spring AI that GATool could not read";
-		logger.warn("GATool tested this release on Spring Boot 4.1.x and Spring AI 2.0.x from 2.0.1. This "
-				+ "application runs " + bootFound + " and " + aiFound + ", an untested combination. Move it to "
+		logger.warn("GATool tested this release on Spring Boot 4.2.x and Spring AI 2.1.x. This " + "application runs "
+				+ bootFound + " and " + aiFound + ", an untested combination. Move it to "
 				+ "those lines, or continue on this combination knowing GATool's tests did not cover it: the "
 				+ "README's Requirements section says what that means.");
 	}
 
-	// Tells whether the version is on the 4.1.x line this release was tested on.
+	// Tells whether the version is on the 4.2.x line this release was tested on.
 	//
 	// A qualifier such as -SNAPSHOT, -M1 or -RC1 marks a pre-release build, which is not
 	// the released line this check names, so a version carrying one counts as outside it
@@ -79,11 +79,10 @@ final class SpringVersionChecks {
 			return false;
 		}
 		int[] numbers = leadingVersionNumbers(version, 2);
-		return numbers[0] == 4 && numbers[1] == 1;
+		return numbers[0] == 4 && numbers[1] == 2;
 	}
 
-	// Tells whether the version is on the 2.0.x line this release was tested on, at or
-	// above the 2.0.1 patch that fixes the two advisories the README names.
+	// Tells whether the version is on the 2.1.x line this release was tested on.
 	//
 	// The same reasoning as onTheTestedBootLine: a qualifier takes the version outside
 	// the tested line.
@@ -91,8 +90,8 @@ final class SpringVersionChecks {
 		if (!isPlainDottedVersion(version)) {
 			return false;
 		}
-		int[] numbers = leadingVersionNumbers(version, 3);
-		return numbers[0] == 2 && numbers[1] == 0 && numbers[2] >= 1;
+		int[] numbers = leadingVersionNumbers(version, 2);
+		return numbers[0] == 2 && numbers[1] == 1;
 	}
 
 	// Tells whether every character of the version is a digit, or a single dot between

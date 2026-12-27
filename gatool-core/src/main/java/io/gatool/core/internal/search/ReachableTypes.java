@@ -36,6 +36,8 @@ import graphql.schema.GraphQLType;
 import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
 
+import io.gatool.core.internal.schema.Implementations;
+
 /**
  * The types an operation can name, walking out from the query and mutation roots.
  *
@@ -203,7 +205,7 @@ public final class ReachableTypes {
 			case GraphQLInterfaceType intf -> {
 				// A model selects a member's own fields through an inline fragment, so
 				// every implementation is as reachable as the interface itself.
-				schema.getImplementations(intf).forEach((each) -> addUnlessReserved(next, each));
+				Implementations.of(schema, intf).forEach((each) -> addUnlessReserved(next, each));
 				addFieldTypes(intf, next, includeDeprecated);
 			}
 			case GraphQLUnionType union -> union.getTypes().forEach((each) -> addUnlessReserved(next, each));

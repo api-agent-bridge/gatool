@@ -110,9 +110,7 @@ final class UserApproval {
 				logger.warn(timedOut + ", and the call held its thread for that long.");
 				return new Verdict(Decision.TIMED_OUT, timedOut + ".", "elicitation-timeout");
 			}
-			logger.error("The confirmation for " + tool.name() + " failed before the user could answer.", failure);
-			return new Verdict(Decision.FAILED, "The confirmation for " + tool.name()
-					+ " failed before the user could answer, so the API was not called.", "elicitation-failed");
+			return failed(tool, failure);
 		}
 		return switch (result.action()) {
 			case ACCEPT -> Verdict.ACCEPTED;
@@ -123,6 +121,27 @@ final class UserApproval {
 					answer(settings.cancelledAnswer(), tool.name(), ElicitationSettings.DEFAULT_CANCELLED_ANSWER),
 					"elicitation-cancelled");
 		};
+	}
+
+	// A client that closes its session is an ordinary event, so it gets one WARN line,
+	// and any other failure keeps its ERROR line with the cause.
+	private static Verdict failed(GATool tool, RuntimeException failure) {
+		if (isClosedSession(failure)) {
+			logger.warn("The client closed its session before the user answered the confirmation for " + tool.name()
+					+ ", so the API was not called.");
+		}
+		else {
+			logger.error("The confirmation for " + tool.name() + " failed before the user could answer.", failure);
+		}
+		return new Verdict(Decision.FAILED, "The confirmation for " + tool.name()
+				+ " failed before the user could answer, so the API was not called.", "elicitation-failed");
+	}
+
+	// MCP Java SDK 2.2.1 fails the open questions of a closing session with a plain
+	// RuntimeException, so its message is what identifies the case. An SDK that words it
+	// differently brings the ERROR line back.
+	private static boolean isClosedSession(RuntimeException failure) {
+		return failure.getClass() == RuntimeException.class && "Stream closed".equals(failure.getMessage());
 	}
 
 	/**

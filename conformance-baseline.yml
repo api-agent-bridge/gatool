@@ -36,7 +36,7 @@ server:
   # reach afterwards. Sampling and elicitation both ask the server to call the
   # client, and the multiple-stream scenario wants several streams open in one
   # session. The fixture declares the four tools these scenarios call, each
-  # taking a request context, which Spring AI 2.0.1 leaves unregistered on a
+  # taking a request context, which Spring AI 2.1.1 leaves unregistered on a
   # stateless server, and the stateful run passes all five.
   - tools-call-sampling
   - tools-call-elicitation
@@ -44,7 +44,7 @@ server:
   - elicitation-sep1330-enums
   - server-sse-multiple-streams
 
-  # Spring AI 2.0.1 skips a tool method that takes a request context when the
+  # Spring AI 2.1.1 skips a tool method that takes a request context when the
   # server is stateless, which its own log states: "Stateless servers doesn't
   # support bidirectional parameters." The fixture declares both tools, Spring AI
   # leaves them unregistered, and each scenario then looks for a tool that is
@@ -52,7 +52,6 @@ server:
   - tools-call-with-progress
   - tools-call-with-logging
 
-  # The stateless server answers logging/setLevel with "Missing handler for
-  # request type", and it leaves the logging capability out of its initialize
-  # answer.
+  # The stateless server answers logging/setLevel with "Method not found", and it
+  # leaves the logging capability out of its initialize answer.
   - logging-set-level

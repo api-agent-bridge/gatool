@@ -124,11 +124,11 @@ again keeps the history. `docker rm -f gatool-sonar` removes it.
 ## Pinning a dependency above Spring Boot's version
 
 Spring Boot manages the version of most dependencies this project uses, and a
-newer one arrives with a Boot upgrade. The root `pom.xml` sets a version of its
-own in one case today: Tomcat, because advisories affect the version Spring Boot
-4.1.1 manages, a later version of the same line fixes them, and the Boot release
-that manages the fixed version has yet to arrive. A pin for another dependency
-needs the same three reasons, and it follows the same steps:
+newer one arrives with a Boot upgrade. The root `pom.xml` does not pin any of
+them today. A pin needs three reasons: advisories affect the version Spring Boot
+manages, a later version of the same line fixes them, and the Boot release that
+manages the fixed version has yet to arrive. The steps below take Tomcat as the
+example, which 0.1.0 pinned:
 
 1. **A property for the version** in the root POM's `properties`, such as
    `tomcat.version`. The comment above it names each advisory by its id, the
@@ -153,7 +153,7 @@ needs the same three reasons, and it follows the same steps:
    a sentence in the section on the software bill of materials in
    `SECURITY.md`. The pin reaches this project's own build and tests. An
    application resolves its versions from its own build, so with the MCP
-   starter on Spring Boot 4.1.1 it runs the Tomcat that Boot manages. The
+   starter it runs the Tomcat that its Spring Boot release manages. The
    README names the advisories and the version that fixes them, and it shows
    how an application sets that version under the Boot parent, under the
    imported BOM and under Gradle.

@@ -68,7 +68,7 @@ class InProcessStarterBesideOwnMcpServerTests {
 			.contains("instructions=unset")
 			.contains("in-process-tools=1")
 			.contains("port-held-on-loopback=true")
-			// Spring AI 2.0.1 with the protocol unset serves SSE: /sse answers, /mcp is
+			// Spring AI 2.1.1 with the protocol unset serves SSE: /sse answers, /mcp is
 			// unmapped.
 			.contains("POST/mcp=404")
 			.contains("GET/sse=200");

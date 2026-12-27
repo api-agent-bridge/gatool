@@ -24,7 +24,7 @@ import java.util.Objects;
  * surrogate pair always arrive in one read.
  *
  * <p>
- * The reader works around a fault in ANTLR 4.13.2, which graphql-java 25.0 to 26.1 carry,
+ * The reader works around a fault in ANTLR 4.13.2, which graphql-java 25.0 to 26.2 carry,
  * and it goes away once GATool builds on a graphql-java that holds the fix of
  * antlr/antlr4#4943 or of graphql-java/graphql-java#4478.
  *

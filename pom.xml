@@ -11,7 +11,7 @@
 
     <groupId>io.gatool</groupId>
     <artifactId>gatool-parent</artifactId>
-    <version>0.1.1-SNAPSHOT</version>
+    <version>0.2.0-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>GATool</name>
@@ -70,15 +70,8 @@
              checked against a rebuild. -->
         <project.build.outputTimestamp>2026-10-06T16:20:51Z</project.build.outputTimestamp>
 
-        <spring-boot.version>4.1.1</spring-boot.version>
-        <spring-ai.version>2.0.1</spring-ai.version>
-        <!-- Spring Boot 4.1.1 manages Tomcat 11.0.24, which three advisories affect:
-             GHSA-9xv2-5v5q-p794 in the DIGEST authenticator, GHSA-h3x4-894j-xpx5 in the
-             FORM authenticator, and GHSA-gcx9-497g-6cp6 in access control. Tomcat fixed
-             all three in 11.0.25. Spring Boot publishes this property so that a build
-             can move inside a patch line before the next Boot release lands, so this
-             override goes away once a Boot release manages 11.0.25 or later. -->
-        <tomcat.version>11.0.27</tomcat.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
+        <spring-ai.version>2.1.1</spring-ai.version>
         <error-prone.version>2.50.0</error-prone.version>
         <!-- The Checkstyle and spring-javaformat versions Spring Boot's own build uses. -->
         <checkstyle.version>10.12.4</checkstyle.version>
@@ -151,28 +144,6 @@
 
     <dependencyManagement>
         <dependencies>
-            <!-- Maven applies this POM's own managed versions ahead of anything an import
-                 brings, whatever the order, so these three entries replace the Tomcat
-                 version that spring-boot-dependencies manages. Each artifact is named
-                 here because a project that imports that POM cannot change Boot's
-                 tomcat.version property: Maven resolves an imported POM's properties
-                 against that POM. Every entry goes away once a Boot release manages
-                 11.0.25 or later. -->
-            <dependency>
-                <groupId>org.apache.tomcat.embed</groupId>
-                <artifactId>tomcat-embed-core</artifactId>
-                <version>${tomcat.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.tomcat.embed</groupId>
-                <artifactId>tomcat-embed-el</artifactId>
-                <version>${tomcat.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.apache.tomcat.embed</groupId>
-                <artifactId>tomcat-embed-websocket</artifactId>
-                <version>${tomcat.version}</version>
-            </dependency>
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
@@ -180,10 +151,10 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
-            <!-- spring-boot-dependencies-4.1.1.pom holds zero Spring AI artifacts, so this
+            <!-- spring-boot-dependencies-4.2.1.pom holds zero Spring AI artifacts, so this
                  project owns the version and watches its upgrades. The import sits below
                  Boot's, so Boot keeps the versions both of them name, and the MCP Java SDK
-                 2.0.0 arrives through spring-ai-mcp without a version in any POM. -->
+                 2.2.1 arrives through spring-ai-mcp without a version in any POM. -->
             <dependency>
                 <groupId>org.springframework.ai</groupId>
                 <artifactId>spring-ai-bom</artifactId>
@@ -246,7 +217,7 @@
                 <artifactId>graphql-java-extended-scalars</artifactId>
                 <version>${graphql-java-extended-scalars.version}</version>
             </dependency>
-            <!-- Rate limiting libraries sit outside what Spring Boot 4.1.1 manages, so
+            <!-- Rate limiting libraries sit outside what Spring Boot 4.2.1 manages, so
                  this project owns the version and watches its upgrades, as it does for
                  Spring AI above. Bucket4j publishes the wait through its ConsumptionProbe,
                  which the refusal message quotes. -->

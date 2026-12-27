@@ -31,12 +31,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A tool marked elicit on a stdio server, end to end over pipes.
  *
  * <p>
- * The server runs as a second JVM with {@code gatool.mcp.stdio.elicitation} on, launched
- * by {@link StdioServerLauncher} as {@link McpOverStdioTests} launches it. Under that
- * property GATool's stdio customizer backs off, so the SDK's default thread pool runs the
- * tool call, and the answer the client writes to the server's standard input reaches the
- * handler waiting for it. This class is the end-to-end proof that the property makes
- * elicitation work over stdio.
+ * The server runs as a second JVM, launched by {@link StdioServerLauncher} as
+ * {@link McpOverStdioTests} launches it. The SDK's thread pool runs the tool call, and
+ * the answer the client writes to the server's standard input reaches the handler waiting
+ * for it.
  */
 class McpStdioElicitOverPipesTests {
 
@@ -82,8 +80,7 @@ class McpStdioElicitOverPipesTests {
 	private static McpSyncClient client(Function<McpSchema.ElicitFormRequest, McpSchema.ElicitResult> handler) {
 		return StdioServerLauncher
 			.client("--gatool.mcp.operations.locations=classpath:gatool/elicit/",
-					"--gatool.in-process.operations.locations=optional:classpath*:gatool/none/",
-					"--gatool.mcp.stdio.elicitation=true")
+					"--gatool.in-process.operations.locations=optional:classpath*:gatool/none/")
 			.capabilities(McpSchema.ClientCapabilities.builder().elicitation().build())
 			.elicitation(handler)
 			.build();

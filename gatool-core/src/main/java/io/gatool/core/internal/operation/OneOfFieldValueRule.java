@@ -16,28 +16,53 @@
 
 package io.gatool.core.internal.operation;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import graphql.language.Argument;
+import graphql.language.ArrayValue;
 import graphql.language.AstPrinter;
+import graphql.language.Directive;
+import graphql.language.Document;
+import graphql.language.Field;
+import graphql.language.FragmentDefinition;
+import graphql.language.FragmentSpread;
+import graphql.language.InlineFragment;
+import graphql.language.ListType;
 import graphql.language.NonNullType;
 import graphql.language.NullValue;
 import graphql.language.ObjectField;
 import graphql.language.ObjectValue;
 import graphql.language.OperationDefinition;
+import graphql.language.Selection;
+import graphql.language.SelectionSet;
+import graphql.language.SourceLocation;
+import graphql.language.Type;
+import graphql.language.TypeName;
+import graphql.language.Value;
 import graphql.language.VariableDefinition;
 import graphql.language.VariableReference;
+import graphql.schema.GraphQLArgument;
+import graphql.schema.GraphQLDirective;
+import graphql.schema.GraphQLFieldDefinition;
+import graphql.schema.GraphQLFieldsContainer;
+import graphql.schema.GraphQLInputObjectField;
 import graphql.schema.GraphQLInputObjectType;
-import graphql.schema.GraphQLInputType;
+import graphql.schema.GraphQLList;
 import graphql.schema.GraphQLNonNull;
+import graphql.schema.GraphQLSchema;
+import graphql.schema.GraphQLType;
 import graphql.schema.GraphQLTypeUtil;
-import graphql.validation.AbstractRule;
-import graphql.validation.ValidationContext;
-import graphql.validation.ValidationErrorCollector;
+import graphql.validation.ValidationError;
 import graphql.validation.ValidationErrorType;
+import org.jspecify.annotations.Nullable;
 
 /**
- * The two OneOf rules the GraphQL specification states and graphql-java 25.0 leaves out:
+ * The two OneOf rules the GraphQL specification states and graphql-java 26.2 leaves out:
  * the one field of a OneOf Input Object literal holds a value other than the null
  * literal, and a variable that supplies it counts as Non-Null.
  *
@@ -49,6 +74,12 @@ import graphql.validation.ValidationErrorType;
  * variable is allowed there when its definition carries a default other than null, and
  * refused otherwise. The check runs here beside graphql-java's rules, so a document fails
  * at startup for the same reason a conforming API would refuse it.
+ *
+ * <p>
+ * graphql-java 26 does not offer a way to add a rule to its validator, so this class
+ * walks the document itself, on graphql-java's public API. A name the schema does not
+ * define leaves the type of the values below it unknown, and the walk passes over those
+ * values, because graphql-java reports the name.
  *
  * <p>
  * The default-value exception is kept where the OneOf object fills a Non-Null argument or
@@ -73,29 +104,156 @@ import graphql.validation.ValidationErrorType;
  *
  * @author Željko Kozina
  */
-final class OneOfFieldValueRule extends AbstractRule {
+final class OneOfFieldValueRule {
 
 	private static final String OF_THE_ONE_OF_INPUT_OBJECT = "' of the OneOf input object '";
 
+	private final GraphQLSchema schema;
+
+	private final Map<String, FragmentDefinition> fragments = new HashMap<>();
+
+	private final List<ValidationError> errors = new ArrayList<>();
+
+	// The two fields below belong to the operation being walked.
 	private final Map<String, VariableDefinition> variables = new HashMap<>();
 
-	OneOfFieldValueRule(ValidationContext context, ValidationErrorCollector collector) {
-		super(context, collector);
+	private final Set<String> visitedFragments = new HashSet<>();
+
+	private OneOfFieldValueRule(GraphQLSchema schema, Document document) {
+		this.schema = schema;
+		for (FragmentDefinition fragment : document.getDefinitionsOfType(FragmentDefinition.class)) {
+			this.fragments.putIfAbsent(fragment.getName(), fragment);
+		}
+	}
+
+	/**
+	 * Checks every OneOf literal the operations of a document reach.
+	 * @param schema the schema to read the types from
+	 * @param document the parsed document, which may hold problems of other kinds
+	 * @return the errors, empty when every OneOf literal follows both rules
+	 */
+	static List<ValidationError> check(GraphQLSchema schema, Document document) {
+		OneOfFieldValueRule rule = new OneOfFieldValueRule(schema, document);
+		document.getDefinitionsOfType(OperationDefinition.class).forEach(rule::checkOperation);
+		return rule.errors;
+	}
+
+	private void checkOperation(OperationDefinition operation) {
+		this.variables.clear();
+		this.visitedFragments.clear();
+		for (VariableDefinition definition : operation.getVariableDefinitions()) {
+			this.variables.put(definition.getName(), definition);
+		}
+		for (VariableDefinition definition : operation.getVariableDefinitions()) {
+			checkValue(definition.getDefaultValue(), typeOf(definition.getType()));
+			checkDirectives(definition.getDirectives());
+		}
+		checkDirectives(operation.getDirectives());
+		checkSelections(operation.getSelectionSet(), rootType(operation.getOperation()));
+	}
+
+	private @Nullable GraphQLType rootType(OperationDefinition.Operation operation) {
+		return switch (operation) {
+			case QUERY -> this.schema.getQueryType();
+			case MUTATION -> this.schema.getMutationType();
+			case SUBSCRIPTION -> this.schema.getSubscriptionType();
+		};
+	}
+
+	private void checkSelections(@Nullable SelectionSet selections, @Nullable GraphQLType parent) {
+		if (selections == null) {
+			return;
+		}
+		for (Selection<?> selection : selections.getSelections()) {
+			if (selection instanceof Field field) {
+				checkField(field, parent);
+			}
+			else if (selection instanceof InlineFragment fragment) {
+				checkDirectives(fragment.getDirectives());
+				TypeName condition = fragment.getTypeCondition();
+				checkSelections(fragment.getSelectionSet(),
+						(condition != null) ? this.schema.getType(condition.getName()) : parent);
+			}
+			else if (selection instanceof FragmentSpread spread) {
+				checkDirectives(spread.getDirectives());
+				checkFragment(this.fragments.get(spread.getName()));
+			}
+		}
 	}
 
 	// A fragment is checked where it is spread, inside the operation whose variables
-	// apply to it, which is how graphql-java's own variable rules read a fragment.
-	@Override
-	public boolean isVisitFragmentSpreads() {
-		return true;
+	// apply to it, which is how graphql-java's own variable rules read a fragment. One
+	// visit for each operation covers it, and ends the walk where fragments spread each
+	// other.
+	private void checkFragment(@Nullable FragmentDefinition fragment) {
+		if (fragment != null && this.visitedFragments.add(fragment.getName())) {
+			checkDirectives(fragment.getDirectives());
+			checkSelections(fragment.getSelectionSet(), this.schema.getType(fragment.getTypeCondition().getName()));
+		}
 	}
 
-	@Override
-	public void checkOperationDefinition(OperationDefinition operationDefinition) {
-		this.variables.clear();
-		for (VariableDefinition definition : operationDefinition.getVariableDefinitions()) {
-			this.variables.put(definition.getName(), definition);
+	private void checkField(Field field, @Nullable GraphQLType parent) {
+		GraphQLFieldDefinition definition = (parent instanceof GraphQLFieldsContainer container)
+				? container.getFieldDefinition(field.getName()) : null;
+		for (Argument argument : field.getArguments()) {
+			checkArgument(argument, (definition != null) ? definition.getArgument(argument.getName()) : null);
 		}
+		checkDirectives(field.getDirectives());
+		checkSelections(field.getSelectionSet(),
+				(definition != null) ? GraphQLTypeUtil.unwrapAll(definition.getType()) : null);
+	}
+
+	private void checkDirectives(List<Directive> directives) {
+		for (Directive directive : directives) {
+			GraphQLDirective definition = this.schema.getDirective(directive.getName());
+			for (Argument argument : directive.getArguments()) {
+				checkArgument(argument, (definition != null) ? definition.getArgument(argument.getName()) : null);
+			}
+		}
+	}
+
+	private void checkArgument(Argument argument, @Nullable GraphQLArgument definition) {
+		checkValue(argument.getValue(), (definition != null) ? definition.getType() : null);
+	}
+
+	// The type is the one declared at the value's position: the argument's own type, the
+	// input field's, or the element type of a list, each with its Non-Null wrapper where
+	// the schema wrote one.
+	private void checkValue(@Nullable Value<?> value, @Nullable GraphQLType type) {
+		if (value == null || type == null) {
+			return;
+		}
+		if (value instanceof ArrayValue array) {
+			GraphQLType elementType = (GraphQLTypeUtil.unwrapNonNull(type) instanceof GraphQLList list)
+					? list.getWrappedType() : null;
+			array.getValues().forEach((element) -> checkValue(element, elementType));
+		}
+		else if (value instanceof ObjectValue object
+				&& GraphQLTypeUtil.unwrapAll(type) instanceof GraphQLInputObjectType inputObject) {
+			if (inputObject.isOneOf()) {
+				// The wrapper says whether the OneOf object was reached through a
+				// nullable position.
+				checkOneOf(object, inputObject, !(type instanceof GraphQLNonNull));
+			}
+			for (ObjectField field : object.getObjectFields()) {
+				GraphQLInputObjectField definition = inputObject.getFieldDefinition(field.getName());
+				checkValue(field.getValue(), (definition != null) ? definition.getType() : null);
+			}
+		}
+	}
+
+	// Reads the type a variable definition writes, or null where the schema does not
+	// define the name in it.
+	private @Nullable GraphQLType typeOf(Type<?> type) {
+		if (type instanceof NonNullType nonNull) {
+			GraphQLType wrapped = typeOf(nonNull.getType());
+			return (wrapped != null) ? GraphQLNonNull.nonNull(wrapped) : null;
+		}
+		if (type instanceof ListType list) {
+			GraphQLType wrapped = typeOf(list.getType());
+			return (wrapped != null) ? GraphQLList.list(wrapped) : null;
+		}
+		return (type instanceof TypeName name) ? this.schema.getType(name.getName()) : null;
 	}
 
 	// The specification's IsVariableUsageAllowed lets a nullable variable fill a
@@ -104,23 +262,11 @@ final class OneOfFieldValueRule extends AbstractRule {
 		return definition.getDefaultValue() != null && !(definition.getDefaultValue() instanceof NullValue);
 	}
 
-	@Override
-	public void checkObjectValue(ObjectValue objectValue) {
-		GraphQLInputType type = getValidationContext().getInputType();
-		if (type == null || !(GraphQLTypeUtil.unwrapAll(type) instanceof GraphQLInputObjectType inputObject)
-				|| !inputObject.isOneOf()) {
-			return;
-		}
-		// The input type here is the one declared at the literal's position: the
-		// argument's own type, the input field's, or the element type of a list, each
-		// with its Non-Null wrapper where the schema wrote one. So the wrapper says
-		// whether the OneOf object was reached through a nullable position.
-		boolean nullablePosition = !(type instanceof GraphQLNonNull);
+	private void checkOneOf(ObjectValue objectValue, GraphQLInputObjectType inputObject, boolean nullablePosition) {
 		for (ObjectField field : objectValue.getObjectFields()) {
 			if (field.getValue() instanceof NullValue) {
-				addError(ValidationErrorType.WrongType, field.getSourceLocation(),
-						"The field '" + field.getName() + OF_THE_ONE_OF_INPUT_OBJECT + inputObject.getName()
-								+ "' is null, and the one field of a OneOf input object holds a value");
+				addError(field.getSourceLocation(), "The field '" + field.getName() + OF_THE_ONE_OF_INPUT_OBJECT
+						+ inputObject.getName() + "' is null, and the one field of a OneOf input object holds a value");
 			}
 			if (field.getValue() instanceof VariableReference reference) {
 				VariableDefinition definition = this.variables.get(reference.getName());
@@ -128,7 +274,7 @@ final class OneOfFieldValueRule extends AbstractRule {
 					continue;
 				}
 				if (nullablePosition) {
-					addError(ValidationErrorType.WrongType, field.getSourceLocation(),
+					addError(field.getSourceLocation(),
 							"Variable '$" + reference.getName() + "' supplies the field '" + field.getName()
 									+ OF_THE_ONE_OF_INPUT_OBJECT + inputObject.getName()
 									+ "' through a nullable argument or input field, so the operation declares it "
@@ -137,13 +283,21 @@ final class OneOfFieldValueRule extends AbstractRule {
 									+ "refuses the document");
 				}
 				else if (!hasNonNullDefault(definition)) {
-					addError(ValidationErrorType.WrongType, field.getSourceLocation(),
+					addError(field.getSourceLocation(),
 							"Variable '$" + reference.getName() + "' supplies the field '" + field.getName()
 									+ OF_THE_ONE_OF_INPUT_OBJECT + inputObject.getName()
 									+ "', so the operation declares it Non-Null, or gives it a default");
 				}
 			}
 		}
+	}
+
+	private void addError(@Nullable SourceLocation location, String description) {
+		this.errors.add(ValidationError.newValidationError()
+			.validationErrorType(ValidationErrorType.WrongType)
+			.sourceLocation(location)
+			.description(description)
+			.build());
 	}
 
 }

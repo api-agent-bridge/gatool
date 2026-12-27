@@ -287,7 +287,7 @@ class GAToolAutoConfigurationSliceTests {
 	void gaToolMcpAutoConfiguration_protocolUnset_shouldLeaveBothListsUnpublished() {
 		// An ApplicationContextRunner skips every EnvironmentPostProcessor, so this
 		// runner sees the property as an application sees it before
-		// GAToolEnvironmentPostProcessor contributes STATELESS. Spring AI 2.0.1 would
+		// GAToolEnvironmentPostProcessor contributes STATELESS. Spring AI 2.1.1 would
 		// start the deprecated SSE transport on this value, and GATool publishes tools
 		// for the two protocols it serves.
 		this.bothAdapters.run((context) -> {

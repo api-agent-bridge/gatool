@@ -32,11 +32,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
  * Every call gets a response, which is what JSON-RPC 2.0 section 5 requires.
  *
  * <p>
- * MCP Java SDK 2.0.0 builds that response for a method it registered and fails an
- * unregistered one with an error that leaves the handler, and Spring AI's transport then
- * sends HTTP 500 with a serialized Java exception. The tests below drive the wrapper with
- * the error the SDK raises, so the answer a client reads is asserted at the one place
- * GATool can shape it.
+ * Spring AI's transport answers an error that leaves the SDK's handler with HTTP 500 and
+ * a serialized Java exception. The tests below drive the wrapper with such an error, so
+ * the answer a client reads is asserted at the one place GATool can shape it.
  */
 class McpErrorAnsweringStatelessHandlerTests {
 

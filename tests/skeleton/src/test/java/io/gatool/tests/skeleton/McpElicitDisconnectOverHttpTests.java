@@ -66,23 +66,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A client that goes away while a tool marked elicit waits for the user, over stateful
- * Streamable HTTP under a three-second request timeout: the wait runs on to the request
- * timeout, the call ends as {@code elicitation-timeout}, GATool logs the timeout at WARN,
- * and the API stays uncalled.
+ * Streamable HTTP under a three-second request timeout. The API stays uncalled in both
+ * cases below.
  *
  * <p>
  * Spring AI's WebMvc transport runs the tool call inside the SSE response of the
  * {@code tools/call} POST, on the request thread, so the handler holds that thread while
- * it waits. MCP Java SDK 2.0.0 keeps the question in the stream of that POST, and it
- * fails a waiting question with {@code RuntimeException("Stream closed")} only where it
- * closes such a stream itself: {@code McpStreamableServerSession.close()} and
- * {@code closeGracefully()} close the session's listening stream alone. A client that
- * closes its session, which sends {@code DELETE}, and a connection that drops both leave
- * the question waiting, and the request timeout ends the wait. The timeout answer then
- * goes to the closed connection, which Tomcat reports at DEBUG once it writes the answer.
- * From the disconnect to that answer, the one line at WARN or above is GATool's timeout
- * line, which names the tool and the request timeout, so it is the operator's one trace
- * of the disconnect.
+ * it waits. A client that closes its session sends {@code DELETE}, and MCP Java SDK 2.2.1
+ * then fails every question of the session with
+ * {@code RuntimeException("Stream closed")}. The call ends at once as
+ * {@code elicitation-failed} and gives its thread back, and GATool logs one WARN line.
+ *
+ * <p>
+ * A connection that drops without a {@code DELETE} leaves the question waiting, and the
+ * request timeout ends the wait. The timeout answer then goes to the closed connection,
+ * which Tomcat reports at DEBUG once it writes the answer. From the disconnect to that
+ * answer, the one line at WARN or above is GATool's timeout line, which names the tool
+ * and the request timeout, so it is the operator's one trace of the disconnect.
  *
  * <p>
  * An accept posted on the session after the connection dropped still reaches the waiting
@@ -161,7 +161,7 @@ class McpElicitDisconnectOverHttpTests {
 	}
 
 	@Test
-	void callTool_clientClosesItsSessionWhileTheUserDecides_shouldEndAtTheRequestTimeoutAndLeaveTheApiUncalled(
+	void callTool_clientClosesItsSessionWhileTheUserDecides_shouldEndTheWaitAndLeaveTheApiUncalled(
 			CapturedOutput output) throws Exception {
 		RecordingApplication.RECORDED.clear();
 		int before = MoviesApiServer.graphQlCalls();
@@ -201,8 +201,19 @@ class McpElicitDisconnectOverHttpTests {
 			// Sends DELETE for the session, then drops the connection of the POST.
 			client.closeGracefully();
 
-			long disconnected = System.nanoTime();
-			assertEndedAtTheRequestTimeout(output, mark, started, disconnected);
+			Observation.Context toolCall = RecordingApplication.awaitToolCall();
+			assertThat(toolCall.getLowCardinalityKeyValues())
+				.contains(KeyValue.of("gatool.call.outcome", "elicitation-failed"));
+			assertThat(Duration.ofNanos(RecordingApplication.stoppedAt - started))
+				.as("the call ended before the request timeout")
+				.isLessThan(REQUEST_TIMEOUT);
+			awaitLine(output, mark, STREAM_COMPLETED);
+			assertThat(
+					output.toString().substring(mark).lines().filter((line) -> WARN_OR_ERROR.matcher(line).lookingAt()))
+				.as("lines at WARN or ERROR after the client closed its session")
+				.singleElement(InstanceOfAssertFactories.STRING)
+				.contains(" WARN ")
+				.contains("The client closed its session before the user answered the confirmation for topRatedMovies");
 			assertThat(MoviesApiServer.graphQlCalls()).isEqualTo(before);
 			call.get(10, TimeUnit.SECONDS);
 		}

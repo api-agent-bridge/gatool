@@ -17,6 +17,7 @@
 package io.gatool.core.internal.operation;
 
 import java.util.LinkedHashSet;
+import java.util.Objects;
 import java.util.Set;
 
 import graphql.analysis.QueryTraversalOptions;
@@ -156,8 +157,7 @@ final class DeprecatedSelections {
 					QueryVisitorFieldArgumentInputValue inputValue = environment.getArgumentInputValue();
 					GraphQLInputValueDefinition definition = inputValue.getInputValueDefinition();
 					if (definition instanceof GraphQLInputObjectField inputField && inputField.isDeprecated()) {
-						deprecatedSelections.add(describeDeprecatedInputField(inputField,
-								GraphQLTypeUtil.unwrapAll(inputValue.getParent().getInputType()).getName()));
+						deprecatedSelections.add(describeDeprecatedInputField(inputField, nameOfParent(inputValue)));
 					}
 					if (inputValue.getValue() instanceof EnumValue literal && GraphQLTypeUtil
 						.unwrapAll(inputValue.getInputType()) instanceof GraphQLEnumType enumType) {
@@ -172,6 +172,13 @@ final class DeprecatedSelections {
 		visitLiteralsOutsideFieldArguments(operation.file().document(), deprecatedSelections);
 	}
 
+	// Names the input object a field's literal belongs to. That literal sits inside the
+	// literal of its object, so an input field always has a parent.
+	private static String nameOfParent(QueryVisitorFieldArgumentInputValue inputValue) {
+		QueryVisitorFieldArgumentInputValue parent = Objects.requireNonNull(inputValue.getParent());
+		return GraphQLTypeUtil.unwrapAll(parent.getInputType()).getName();
+	}
+
 	// Adds what the file writes outside its field arguments: the default of each
 	// variable, and the arguments of each directive, on the operation, a variable, a
 	// field or a fragment.
@@ -184,11 +191,10 @@ final class DeprecatedSelections {
 	//
 	// The alternative is a validation rule reading graphql-java's ValidationContext,
 	// which is how graphql-js writes NoDeprecatedCustomRule. graphql-java marks
-	// ValidationContext, TraversalContext and its rule classes internal, and version 26
-	// removes AbstractRule and RulesVisitor, so a rule written against 25.0 stops
-	// compiling at that upgrade. The syntax tree and the schema types are public API.
+	// ValidationContext and TraversalContext internal, and version 26 removed the classes
+	// a rule was written on. The syntax tree and the schema types are public API.
 	// TypeFromAST is the one internal class this walk calls. The null rules further down
-	// already call it, and 26.1 ships it with the same signature.
+	// already call it, and 26.2 ships it with the same signature.
 	//
 	// The whole document is walked, because validation refuses a fragment the operation
 	// leaves unspread, so every node here belongs to the tool. The conditional

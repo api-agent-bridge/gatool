@@ -48,7 +48,7 @@ public final class McpRevisions {
 	/**
 	 * The revisions Spring AI's transports also list, which
 	 * {@code gatool.mcp.security.unsafe.allow-superseded-mcp-revisions} adds back. MCP
-	 * Java SDK 2.0.0 leaves the JSON-RPC batches that 2025-03-26 requires unparsed, so
+	 * Java SDK 2.2.1 leaves the JSON-RPC batches that 2025-03-26 requires unparsed, so
 	 * they stay out by default.
 	 */
 	private static final Set<String> SUPERSEDED = Set.of("2025-03-26", "2024-11-05");

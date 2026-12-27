@@ -63,7 +63,4 @@ dependencies that went into the artifact.
 
 The SBOM records the versions GATool was built and tested with. An application
 resolves its own versions from the Spring Boot release it builds on, and the two
-can differ: GATool builds on Tomcat 11.0.26, and an application on Spring Boot
-4.1.1 runs Tomcat 11.0.24 until its own build sets a later one. The README's
-Requirements section names the advisories this concerns and shows how to set the
-version.
+can differ. Your application's dependency tree shows the versions it runs.

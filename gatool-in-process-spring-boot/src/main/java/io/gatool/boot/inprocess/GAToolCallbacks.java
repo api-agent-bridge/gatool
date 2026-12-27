@@ -35,7 +35,7 @@ import io.gatool.boot.inprocess.internal.GAToolCallbackFactory;
  * Options considered for this handle: a bean of this project's own type, which is this
  * class; a {@code ToolCallbackProvider} bean; ordinary {@code ToolCallback} beans with
  * {@code spring.ai.mcp.server.tool-callback-converter=false} in the application. GATool
- * serves the in-process tools through this type, because Spring AI 2.0.1's MCP converters
+ * serves the in-process tools through this type, because Spring AI 2.1.1's MCP converters
  * collect every {@code ToolCallback} and {@code ToolCallbackProvider} bean, and every
  * list of both, and publish them on the MCP server. A bean of this type sits outside that
  * collection and outside Spring AI's global tool resolver, so the in-process tools reach
@@ -46,7 +46,7 @@ import io.gatool.boot.inprocess.internal.GAToolCallbackFactory;
  * <p>
  * Each {@code ChatClient} gets the tools its own code attaches, which leaves token use
  * with the application. Tools passed per request with {@code .tools(...)} join the
- * builder's default tools, which is what Spring AI 2.0.1 does.
+ * builder's default tools, which is what Spring AI 2.1.1 does.
  *
  * @author Željko Kozina
  */

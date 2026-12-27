@@ -64,7 +64,7 @@ import io.gatool.core.internal.operation.VariableUsages;
  * Three ways of producing that JSON were open: a JSON Schema library such as the
  * networknt validator's builders, Spring AI's {@code JsonSchemaGenerator}, and Jackson's
  * node API here. This class builds the nodes itself, for three reasons. Neither
- * graphql-java 25.0 nor Spring for GraphQL 2.0.5 ships a JSON Schema class. Spring AI's
+ * graphql-java 26.2 nor Spring for GraphQL 2.1.1 ships a JSON Schema class. Spring AI's
  * generator works from a Java {@code Method} or {@code Type} and lives behind Spring,
  * which gatool-core keeps out. Jackson 3 arrives through the version Spring Boot manages.
  * An {@code ObjectNode} keeps the properties in the order the operation declares them, so
@@ -74,7 +74,7 @@ import io.gatool.core.internal.operation.VariableUsages;
  * The writer walks {@link NonNullType}, {@link ListType} and {@link TypeName} itself and
  * resolves each named type with {@link GraphQLSchema#getTypeAs(String)}. graphql-java's
  * {@code TypeFromAST} and {@code TypeInfo} do the same walk, and both carry
- * {@code graphql.Internal} in 25.0, so calling them would tie the starter to an internal
+ * {@code graphql.Internal} in 26.2, so calling them would tie the starter to an internal
  * API.
  *
  * <p>
@@ -124,13 +124,10 @@ import io.gatool.core.internal.operation.VariableUsages;
  *
  * <p>
  * Every enum and Input Object is written out at each use, instead of being hoisted into a
- * per-tool definitions map behind a {@code $ref}. In Spring AI 2.0.1,
- * {@code AnthropicChatModel} builds a tool from the {@code properties} and
- * {@code required} keys of this text and reads only those two. A root-level {@code $defs}
- * would therefore stay unsent, and every {@code $ref} on the in-process path would point
- * at a missing target. The day the two exposure types publish different texts, MCP can
- * share definitions, because there the schema travels as JSON to a client that resolves
- * it.
+ * per-tool definitions map behind a {@code $ref}. The written-out form reads the same in
+ * every client and chat model. {@code AnthropicChatModel} sent a tool's
+ * {@code properties} and {@code required} alone up to Spring AI 2.0.1, which left a
+ * root-level {@code $defs} unsent, and 2.1.1 forwards it with the other keywords.
  *
  * <p>
  * A property's description comes from the argument the variable feeds, which is the third

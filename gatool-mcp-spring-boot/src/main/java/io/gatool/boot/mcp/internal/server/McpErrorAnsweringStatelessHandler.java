@@ -25,26 +25,18 @@ import io.modelcontextprotocol.spec.McpSchema;
 import reactor.core.publisher.Mono;
 
 /**
- * Answers a request that the MCP Java SDK leaves without a response.
+ * Answers a request whose handler ends in an {@link McpError}, and the notifications a
+ * client sends on its own.
  *
  * <p>
  * JSON-RPC 2.0 section 5 requires a Response object for every call, and reserves
- * {@code -32601} for a method that does not exist. MCP Java SDK 2.0.0 builds that
- * response for a method it registered and fails to for one it did not.
- * {@code DefaultMcpStatelessServerHandler.handleRequest} returns {@code Mono.error} for
- * an unknown method before the {@code onErrorResume} that turns an error into a response,
- * so the error leaves the handler. Spring AI's {@code WebMvcStatelessServerTransport}
- * then answers HTTP 500 with a serialized {@code McpError}, which does not carry a
- * {@code jsonrpc} member, an {@code id} or an {@code error} object. A client cannot match
- * the failure to its request, and a stack trace of internal class, file and line names
- * goes on the wire.
- *
- * <p>
- * Five methods reach that path on a GATool server, because GATool advertises the
- * capabilities its fixture serves and leaves resources, prompts and completions out,
- * which is what MCP asks of a server that does not serve them. The SDK then skips
- * registering those handlers. The stateful stdio server answers such a method with a
- * proper {@code -32601} of its own, so this makes the two transports agree.
+ * {@code -32601} for a method that does not exist. MCP Java SDK 2.2.1 builds that
+ * response itself, for a method it registered and for one it did not. Up to 2.0.0
+ * {@code DefaultMcpStatelessServerHandler.handleRequest} returned {@code Mono.error} for
+ * an unknown method, and Spring AI's {@code WebMvcStatelessServerTransport} then sent
+ * HTTP 500 with a serialized {@code McpError} and a stack trace. The wrapper keeps
+ * covering an error that leaves the handler, since the transport still answers one that
+ * way.
  *
  * <p>
  * Only {@link McpError} is answered here. It is the SDK's own protocol error and it

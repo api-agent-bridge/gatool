@@ -73,6 +73,23 @@ final class McpComplianceFilters {
 				stateful ? McpComplianceFilter.STATEFUL_METHODS : McpComplianceFilter.STATELESS_METHODS);
 	}
 
+	/**
+	 * Returns the body limit the transport behind the filter gets, which is the filter's
+	 * own.
+	 *
+	 * <p>
+	 * Spring AI's transports refuse a body above 16 MiB by default, with an empty 413. A
+	 * deployment that raises {@code gatool.mcp.transport.max-request-body-size} past that
+	 * would meet the second limit behind the first.
+	 * @param properties the GATool properties
+	 * @return the limit in bytes, between one and the largest {@code int}
+	 */
+	// The filter reports a limit below one byte by the property's name, so the lower
+	// bound here leaves that report to it.
+	static int transportBodyLimit(GAToolProperties properties) {
+		return Math.clamp(properties.getMcp().getTransport().getMaxRequestBodySize().toBytes(), 1, Integer.MAX_VALUE);
+	}
+
 	// The filter, the security chain and Spring AI's router have to agree on one
 	// path. They do while the endpoint is a plain path and the dispatcher servlet is
 	// mapped at the root. A pattern would match in the router and the chain and

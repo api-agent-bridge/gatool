@@ -104,7 +104,7 @@ class McpToolEndToEndTests {
 
 	@Test
 	void listTools_carryingACursor_shouldAnswerWithTheWholeList() {
-		// MCP Java SDK 2.0.0 implements pagination in its schema and in its client and
+		// MCP Java SDK 2.2.1 implements pagination in its schema and in its client and
 		// leaves the server half out, so both server classes build the result from the
 		// whole tool list and leave the request's cursor unread. This test is what fails
 		// when the SDK starts paging.

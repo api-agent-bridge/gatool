@@ -39,7 +39,7 @@ import graphql.util.TraverserContext;
  * the model as a whole result that is missing its deferred fields.
  *
  * <p>
- * Which of the two directives reaches this walk depends on the schema. Version 25.0 of
+ * Which of the two directives reaches this walk depends on the schema. Version 26.2 of
  * graphql-java declares {@code @defer} in every schema it builds, so a document using it
  * validates and runs. It leaves {@code @stream} undeclared, so validation refuses that
  * one first with {@code Unknown directive 'stream'}, and this walk sees it only when the
@@ -49,7 +49,7 @@ import graphql.util.TraverserContext;
  * <p>
  * Running one is harmless on today's defaults: graphql-java ignores {@code @defer} unless
  * {@code ExperimentalApi.ENABLE_INCREMENTAL_SUPPORT} is in the context, and Spring for
- * GraphQL 2.0.1 does not put it there. An application that switches it on gets the
+ * GraphQL 2.1.1 does not put it there. An application that switches it on gets the
  * truncated answer above, without an error to show the model that anything is missing,
  * which is what this refuses ahead of.
  *

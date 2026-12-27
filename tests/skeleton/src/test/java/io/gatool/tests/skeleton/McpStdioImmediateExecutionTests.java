@@ -16,15 +16,15 @@
 
 package io.gatool.tests.skeleton;
 
-import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.spec.McpServerSession;
 import io.modelcontextprotocol.spec.McpServerTransportProvider;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.mcp.customizer.McpSyncServerCustomizer;
+import org.springframework.ai.mcp.customizer.McpServerCustomizer;
 import org.springframework.ai.mcp.server.common.autoconfigure.McpServerAutoConfiguration;
 import org.springframework.ai.mcp.server.common.autoconfigure.McpServerJsonMapperAutoConfiguration;
 import org.springframework.ai.mcp.server.webmvc.autoconfigure.McpServerStreamableHttpWebMvcAutoConfiguration;
@@ -39,22 +39,18 @@ import reactor.core.publisher.Mono;
 
 import io.gatool.boot.autoconfigure.GAToolAutoConfiguration;
 import io.gatool.boot.mcp.autoconfigure.GAToolMcpAutoConfiguration;
-import io.gatool.boot.mcp.autoconfigure.McpSecurityException;
 import io.gatool.boot.mcp.internal.server.ImmediateExecution;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A stdio server runs each tool call on the thread that reads stdin.
+ * The thread a stdio server runs each tool call on.
  *
  * <p>
- * The MCP SDK sends every answer through one queue that takes one answer at a time, and
- * an answer emitted beside another is dropped and closes the transport. Spring AI sets
- * {@code immediateExecution(true)} through a customizer bean that a servlet application
- * alone receives, so GATool contributes the same setting over stdio. The first test reads
- * the setting off the server bean. The second declares a customizer of an application's
- * own without the setting, which is the shape that gets past GATool's own bean, and reads
- * the stop.
+ * The MCP SDK runs a call on its thread pool, so a call that waits for the API leaves the
+ * thread that reads stdin free for the next message. Spring AI sets
+ * {@code immediateExecution(true)} in a servlet application, which holds each call on the
+ * reader thread there.
  *
  * <p>
  * The context holds a transport provider of its own, so the SDK leaves the standard input
@@ -76,7 +72,7 @@ class McpStdioImmediateExecutionTests {
 
 	// A servlet application that serves stdio, which the environment post-processor
 	// leaves possible: it sets spring.main.web-application-type=none only while that
-	// property is unset. Spring AI's own customizer applies here, and GATool's backs off.
+	// property is unset. Spring AI's own customizer applies here.
 	private final WebApplicationContextRunner servletStdio = new WebApplicationContextRunner()
 		.withConfiguration(AutoConfigurations.of(HttpClientAutoConfiguration.class, RestClientAutoConfiguration.class,
 				GAToolAutoConfiguration.class, McpServerJsonMapperAutoConfiguration.class,
@@ -87,7 +83,7 @@ class McpStdioImmediateExecutionTests {
 		.withUserConfiguration(OwnStdioProvider.class);
 
 	@Test
-	void mcpSyncServer_overStdioInAServletApplication_shouldTakeSpringAisCustomizerAlone() {
+	void mcpSyncServer_overStdioInAServletApplication_shouldBeBuiltWithImmediateExecution() {
 		this.servletStdio.run((context) -> {
 			assertThat(context).hasNotFailed();
 
@@ -96,56 +92,34 @@ class McpStdioImmediateExecutionTests {
 			assertThat(ImmediateExecution.of(server))
 				.as("immediateExecution on the server bean of a servlet application serving stdio")
 				.isTrue();
-			assertThat(context).hasSingleBean(McpSyncServerCustomizer.class);
 		});
 	}
 
 	@Test
-	void mcpSyncServer_overStdio_shouldBeBuiltWithImmediateExecution() {
+	void mcpSyncServer_overStdio_shouldRunToolCallsOnTheThreadPool() {
 		this.stdio.run((context) -> {
 			assertThat(context).hasNotFailed();
 
 			McpSyncServer server = context.getBean(McpSyncServer.class);
 
-			assertThat(ImmediateExecution.of(server)).as("immediateExecution on the stdio server bean").isTrue();
+			assertThat(ImmediateExecution.of(server)).as("immediateExecution on the stdio server bean").isFalse();
 		});
 	}
 
 	@Test
-	void startup_overStdioUnderACustomizerWithoutImmediateExecution_shouldStopNamingTheQueueAndTheFix() {
-		this.stdio.withUserConfiguration(OwnCustomizer.class).run((context) -> {
-			assertThat(context).hasFailed();
-			Throwable root = rootOf(context.getStartupFailure());
-			assertThat(root).isInstanceOf(McpSecurityException.class)
-				.hasMessageContaining(
-						"The MCP server bean 'mcpSyncServer' was built without " + "immediateExecution(true)")
-				.hasMessageContaining("one queue that takes one answer at a time")
-				.hasMessageContaining("the thread that reads stdin")
-				.hasMessageContaining("'ownServerCustomizer', which the server took");
-			assertThat(((McpSecurityException) root).action())
-				.contains("Add immediateExecution(true) to that customizer")
-				.contains("GATool's own customizer sets it");
-		});
-	}
-
-	private static Throwable rootOf(@Nullable Throwable failure) {
-		Throwable root = failure;
-		while (root != null && root.getCause() != null) {
-			root = root.getCause();
-		}
-		assertThat(root).isNotNull();
-		return root;
+	void startup_overStdioUnderACustomizerWithImmediateExecution_shouldStartWhereNoToolAsksTheUser() {
+		this.stdio.withUserConfiguration(OwnCustomizer.class).run((context) -> assertThat(context).hasNotFailed());
 	}
 
 	/**
-	 * A customizer of an application's own, which leaves immediate execution out.
+	 * A customizer of an application's own, which asks for immediate execution.
 	 */
 	@Configuration(proxyBeanMethods = false)
 	static class OwnCustomizer {
 
 		@Bean
-		McpSyncServerCustomizer ownServerCustomizer() {
-			return (server) -> server.requestTimeout(Duration.ofSeconds(30));
+		McpServerCustomizer<McpServer.SyncSpecification<?>> ownServerCustomizer() {
+			return (server) -> server.immediateExecution(true);
 		}
 
 	}

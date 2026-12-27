@@ -34,12 +34,12 @@ import io.gatool.boot.internal.SpringAiMcpKeys;
  * serves the transport GATool documents and introduces itself as the application it is.
  *
  * <p>
- * Over HTTP the protocol becomes {@code STATELESS}, because Spring AI 2.0.1 starts the
+ * Over HTTP the protocol becomes {@code STATELESS}, because Spring AI 2.1.1 starts the
  * deprecated SSE transport while {@code spring.ai.mcp.server.protocol} stays unset. Under
  * {@code spring.ai.mcp.server.stdio=true} the protocol becomes {@code STREAMABLE}, which
  * stdio runs in process, and three further defaults keep the stream clean: the console
  * log goes off, the banner goes off, and the application runs without a web server.
- * Spring Boot 4.1.1 sends console logging to stdout, where stdio carries MCP messages
+ * Spring Boot 4.2.1 sends console logging to stdout, where stdio carries MCP messages
  * alone, and it does not offer a property that sends the console to stderr. The log goes
  * to stderr through {@link McpStdioLogListener}, which attaches an appender of GATool's
  * own once Boot has initialised the log, for the lines at WARN and above and without

@@ -487,7 +487,7 @@ public final class OutputSchemaWriter {
 			// interface no object type implements, which is legal SDL, still publishes
 			// the shape of what the operation selected on it. Taking the first of an
 			// empty member list would throw NoSuchElementException.
-			writeAbstractPosition(interfaceType, walk.schema().getImplementations(interfaceType), interfaceType,
+			writeAbstractPosition(interfaceType, Implementations.of(walk.schema(), interfaceType), interfaceType,
 					position, occurrences, property, walk);
 		}
 	}

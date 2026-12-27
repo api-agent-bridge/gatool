@@ -40,19 +40,9 @@ import org.springframework.test.context.DynamicPropertySource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins an inherited defect of MCP Java SDK 2.0.0 on the stateful transport: a request for
- * a method the server does not serve gets its {@code -32601} as an SSE event, and the
- * response stream then stays open.
- *
- * <p>
- * {@code McpStreamableServerSession.responseStream} closes the transport after a handler
- * it found and returns after the method-not-found event without closing, and Spring AI's
- * WebMvc provider opens the stream without an async timeout. The Streamable HTTP
- * transport says the server SHOULD terminate the stream after the response. GATool
- * documents this as an inherited deviation and waits for the SDK, so this test asserts
- * today's behaviour with a bounded read. The day the SDK closes the stream, the second
- * assertion fails, which is the signal to drop the deviation from the README and this
- * test with it.
+ * A request for a method the server does not serve, on the stateful transport: the
+ * {@code -32601} arrives as an SSE event, and the server then ends the response stream,
+ * which the Streamable HTTP transport asks for. MCP Java SDK 2.0.0 left that stream open.
  */
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
 		properties = { "spring.ai.mcp.server.protocol=STREAMABLE", "spring.application.name=gatool-skeleton-tests",
@@ -67,11 +57,6 @@ class McpStatefulUnknownMethodStreamTests {
 	private static final String RESOURCES_LIST = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"resources/list\","
 			+ "\"params\":{}}";
 
-	// How long the stream has to stay open after the event for the defect to count
-	// as present. The SDK sends the event and leaves; a fixed SDK closes within
-	// milliseconds of it.
-	private static final Duration STILL_OPEN_FOR = Duration.ofMillis(1500);
-
 	@LocalServerPort
 	private int port;
 
@@ -81,7 +66,7 @@ class McpStatefulUnknownMethodStreamTests {
 	}
 
 	@Test
-	void resourcesList_onAServerWithoutTheResourcesCapability_shouldSendMethodNotFoundAndLeaveTheStreamOpen()
+	void resourcesList_onAServerWithoutTheResourcesCapability_shouldSendMethodNotFoundAndEndTheStream()
 			throws Exception {
 		HttpClient client = HttpClient.newHttpClient();
 		try {
@@ -97,9 +82,7 @@ class McpStatefulUnknownMethodStreamTests {
 			String event = CompletableFuture.supplyAsync(() -> readUntilTheError(reader)).get(10, TimeUnit.SECONDS);
 			assertThat(event).contains("\"id\":2").contains("-32601");
 
-			// The bounded part: a read that returns within the wait means the server
-			// ended the stream, which is what the specification asks for and what the
-			// SDK does not do yet.
+			// The read waits at most ten seconds, so a stream left open fails the test.
 			CompletableFuture<Integer> nextByte = CompletableFuture.supplyAsync(() -> {
 				try {
 					return reader.read();
@@ -108,17 +91,7 @@ class McpStatefulUnknownMethodStreamTests {
 					return -2;
 				}
 			});
-			Thread.sleep(STILL_OPEN_FOR.toMillis());
-			assertThat(nextByte.isDone())
-				.as("the stream ended within " + STILL_OPEN_FOR.toMillis() + " ms of the -32601 event, so MCP "
-						+ "Java SDK now closes it: drop the inherited deviation from the README and this test")
-				.isFalse();
-			// The stream is closed and the reader is left alone. BufferedReader closes
-			// under the lock its read holds, and the read above waits on a stream the
-			// server keeps open, so reader.close() would wait for that lock without end.
-			// Closing the stream ends the read, which the last assertion waits for.
-			response.body().close();
-			assertThat(nextByte.get(5, TimeUnit.SECONDS)).isNegative();
+			assertThat(nextByte.get(10, TimeUnit.SECONDS)).as("the end of the stream").isEqualTo(-1);
 		}
 		finally {
 			client.shutdownNow();

@@ -121,7 +121,7 @@ public final class DescriptionResolver {
 	// where those lines are absent.
 	//
 	// graphql-java's comment tokens decide what counts as a comment, and the file's own
-	// lines decide where each comment sits, because graphql-java 25.0 reports the line
+	// lines decide where each comment sits, because graphql-java 26.2 reports the line
 	// of a comment one higher than it is. A blank line ends the description, so a file
 	// header above that blank line stays out.
 	//

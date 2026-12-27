@@ -45,10 +45,11 @@ final class McpSecurityClasses {
 
 	/**
 	 * The classes the security auto-configuration needs: {@code HttpSecurity},
-	 * {@code SecurityFilterChain} and Boot's {@code ConditionalOnDefaultWebSecurity}.
+	 * {@code SecurityFilterChain} and Boot's
+	 * {@code ConditionalOnDefaultServletWebSecurity}.
 	 */
 	static final String[] REQUIRED_CLASSES = { HTTP_SECURITY, "org.springframework.security.web.SecurityFilterChain",
-			"org.springframework.boot.security.autoconfigure.web.servlet.ConditionalOnDefaultWebSecurity" };
+			"org.springframework.boot.security.autoconfigure.web.servlet.ConditionalOnDefaultServletWebSecurity" };
 
 	private McpSecurityClasses() {
 	}

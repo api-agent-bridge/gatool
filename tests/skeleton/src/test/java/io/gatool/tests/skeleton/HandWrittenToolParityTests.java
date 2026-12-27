@@ -65,7 +65,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  *
  * <p>
  * A model reads three fields of a {@code ToolDefinition}, which are the name, the
- * description and the input schema. Both provider adapters of Spring AI 2.0.1 parse the
+ * description and the input schema. Both provider adapters of Spring AI 2.1.1 parse the
  * input schema text into a map before the request goes out, so the whitespace of that
  * text stays on this side while its keys travel.
  *

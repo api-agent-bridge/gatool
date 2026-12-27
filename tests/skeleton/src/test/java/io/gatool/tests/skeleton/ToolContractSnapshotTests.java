@@ -32,7 +32,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.json.JsonAssert;
 import org.springframework.test.json.JsonComparator;
 import org.springframework.test.json.JsonCompareMode;
 import tools.jackson.databind.JsonNode;
@@ -70,7 +69,7 @@ class ToolContractSnapshotTests {
 	// STRICT is JSONAssert's strict mode, which the two recording tests below pin down:
 	// it holds array order and rejects an unexpected field. The sort above makes the
 	// first of those safe, and the second is what a contract snapshot is for.
-	private static final JsonComparator COMPARATOR = JsonAssert.comparator(JsonCompareMode.STRICT);
+	private static final JsonComparator COMPARATOR = JsonComparator.of(JsonCompareMode.STRICT);
 
 	@LocalServerPort
 	private int port;

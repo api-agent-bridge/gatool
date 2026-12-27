@@ -75,7 +75,7 @@ class McpElicitAuthenticatedOverHttpTests {
 		int before = MoviesApiServer.graphQlCalls();
 		try (McpSyncClient client = McpClient
 			.sync(HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + this.port)
-				.httpRequestCustomizer((builder, method, uri, body, context) -> {
+				.addHttpRequestCustomizer((builder, method, uri, body, context) -> {
 					builder.header("Authorization", "Bearer " + token);
 					if (body != null && body.contains("\"result\"") && body.contains("\"action\":\"accept\"")) {
 						answers.add(body);

@@ -323,8 +323,8 @@ public final class McpToolSpecifications {
 			logger.error("GATool refused a call to " + tool.name() + ", because it ran on thread "
 					+ Thread.currentThread().getName() + ". GATool reads the caller on the request thread, and a "
 					+ "call leaves that thread where the MCP server was built without immediateExecution(true) or "
-					+ "where a transport of the application's own hands the call to another thread. Keep "
-					+ "immediateExecution(true) in the application's McpSyncServerCustomizer bean." + leftOut);
+					+ "where a transport of the application's own hands the call to another thread. Leave "
+					+ "immediateExecution(false) out of the application's McpServerCustomizer beans." + leftOut);
 		}
 		return McpSchema.CallToolResult.builder()
 			.addTextContent(TOOL_PREFIX + tool.name() + " was not called. This server ran the call on a thread "
@@ -569,7 +569,7 @@ public final class McpToolSpecifications {
 	}
 
 	// Builds the McpSchema.Tool record that tools/list publishes.
-	// The MCP Java SDK 2.0.0 jar lacks a @NullMarked package, and Tool's compact
+	// The MCP Java SDK 2.2.1 jar lacks a @NullMarked package, and Tool's compact
 	// constructor requires the name and the input schema alone, so a null description
 	// reaches the builder as it is.
 	//
@@ -698,7 +698,7 @@ public final class McpToolSpecifications {
 	// map for a request without arguments.
 	// A request without arguments carries a null map, and a tool without variables is
 	// called that way. The copy is the boundary between two nullness contracts:
-	// mcp-core 2.0.0 declares arguments() as Map<String, Object> without nullness
+	// mcp-core 2.2.1 declares arguments() as Map<String, Object> without nullness
 	// annotations, while the rest of GATool carries Map<String, @Nullable Object>,
 	// because a GraphQL variable may be an explicit null. Copying states that a value
 	// from JSON may be null, where a cast would assert knowledge the SDK withheld. It

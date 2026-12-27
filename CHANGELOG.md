@@ -6,14 +6,14 @@
 
 - A tool marked `@gatool(elicit: "...")` asks the user that question through
   MCP elicitation before each call, on the stateful Streamable HTTP transport
-  and on stdio with `gatool.mcp.stdio.elicitation=true`, and runs the
+  and on stdio in an application without a web server, and runs the
   operation after an accept. A decline, a cancel, a client without the form
   elicitation capability, a timeout and a failure each answer a tool error,
   and the API stays uncalled. The README section
   [Asking the user before a call](README.md#asking-the-user-before-a-call) has
   the five sentences.
 - Startup now stops where such a tool is served by the stateless server, by
-  the in-process starter, or by stdio without that property, unless
+  the in-process starter, or by stdio in a servlet application, unless
   `gatool.elicitation.ignore-where-unsupported=true` serves it without asking.
 - The startup listing says ", asks the user before each call" beside such a
   tool, and the `gatool.call` observation gains the outcomes
@@ -36,17 +36,28 @@
   `{tool}` stands for the tool name.
 - `gatool.elicitation.ignore-where-unsupported`, off by default, lets a
   deployment that cannot ask start with such tools running without asking.
-- `gatool.mcp.stdio.elicitation`, off by default, runs stdio tool calls on
-  the MCP SDK's thread pool so a tool can ask, and leaves with the SDK
-  release that repairs java-sdk issue 686. While it is true, startup stops
-  where a servlet application serves stdio and where an application's own
-  customizer sets `immediateExecution(true)`. A value spelled `off` reads as
-  false while GATool's own customizer stays out, and startup stops until the
-  value is written `false`. In a servlet application that serves stdio, the
-  stop for a tool marked `elicit` without the property names the fix as
-  serving stdio without a web server, with
-  `spring.main.web-application-type=none`, and then setting the property,
-  because the property alone meets the servlet stop.
+### Dependencies
+
+- GATool now builds on Spring Boot 4.2 and Spring AI 2.1, which bring
+  graphql-java 26, Spring for GraphQL 2.1 and MCP Java SDK 2.2. Spring Boot
+  4.1.x and Spring AI 2.0.x are no longer supported.
+- The Tomcat pin is gone, because Spring Boot 4.2.1 manages 11.0.30.
+
+### Behaviour changes
+
+- An application's own MCP server customizer now sits beside Spring AI's
+  without `@Primary`. Startup stops where it sets
+  `immediateExecution(false)` over HTTP, or `immediateExecution(true)` over
+  stdio while a tool asks the user.
+- Over stdio, tool calls run on the MCP SDK's thread pool, so a slow call no
+  longer holds up the next message.
+- A client that closes its session while a tool waits for the user ends the
+  call at once as `elicitation-failed` with one WARN line, where the call
+  used to run on to the request timeout.
+- On the stateful transport, the response stream of a method the server does
+  not serve now ends after the `-32601`.
+- `gatool.mcp.transport.max-request-body-size` also sets the limit of Spring
+  AI's transport, whose own default of 16 MiB would refuse a larger body.
 
 ### Fixes
 

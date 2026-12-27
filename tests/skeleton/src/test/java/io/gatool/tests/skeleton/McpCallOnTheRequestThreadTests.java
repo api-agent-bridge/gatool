@@ -23,14 +23,14 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.modelcontextprotocol.server.McpServer;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.mcp.customizer.McpSyncServerCustomizer;
-import org.springframework.beans.factory.NoUniqueBeanDefinitionException;
+import org.springframework.ai.mcp.customizer.McpServerCustomizer;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -39,7 +39,6 @@ import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
@@ -50,7 +49,6 @@ import io.gatool.boot.mcp.limit.ToolRateLimiter;
 import io.gatool.tests.hosts.OffThreadCallHostApplication;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * A tool call runs on the thread that serves its request, which is where GATool reads the
@@ -60,11 +58,10 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
  * The MCP SDK hands a synchronous tool handler to a worker thread unless the server was
  * built with {@code immediateExecution(true)}. Spring AI asks for that in a servlet
  * application: its stateless server bean sets it itself, and its stateful server bean
- * takes it from the {@code McpSyncServerCustomizer} bean Spring AI contributes. That
- * server bean takes one customizer, so an application's own bean beside Spring AI's stops
- * startup, and one marked primary takes the place of Spring AI's and has to ask for
- * immediate execution itself. {@code McpCallOffTheRequestThreadTests} holds what a call
- * reads where it does not.
+ * takes it from the {@code McpServerCustomizer} bean Spring AI contributes. That server
+ * bean applies every customizer and Spring AI's runs first, so an application's own bean
+ * keeps the setting unless it turns it off. {@code McpCallOffTheRequestThreadTests} holds
+ * what a call reads where it does.
  *
  * <p>
  * A filter records the thread that served the last request, and a rate limiter of the
@@ -88,6 +85,7 @@ class McpCallOnTheRequestThreadTests {
 	@BeforeEach
 	void forgetEarlierCalls() {
 		CALLS.clear();
+		CustomizerBesideSpringAis.CUSTOMIZED.clear();
 	}
 
 	@Test
@@ -111,28 +109,18 @@ class McpCallOnTheRequestThreadTests {
 	}
 
 	@Test
-	void callTool_underAPrimaryCustomizerThatAsksForImmediateExecution_shouldRunOnTheRequestThread() {
-		try (ConfigurableApplicationContext context = start("STREAMABLE", PrimaryCustomizer.class)) {
+	void callTool_underACustomizerBesideSpringAis_shouldApplyItAndRunOnTheRequestThread() {
+		try (ConfigurableApplicationContext context = start("STREAMABLE", CustomizerBesideSpringAis.class)) {
 			ResponseEntity<String> answer = callInASession(context, token("ana"));
 
 			assertThat(answer.getBody()).contains("Signal from Kepler");
 			assertThat(CALLS).containsExactly("principal:ana on " + REQUEST_THREAD.get());
+			assertThat(CustomizerBesideSpringAis.CUSTOMIZED).containsExactly("customized");
 		}
 	}
 
 	@Test
-	void startup_customizerOfTheApplicationBesideSpringAis_shouldStopNamingBothBeans() {
-		assertThatExceptionOfType(Throwable.class)
-			.isThrownBy(() -> start("STREAMABLE", CustomizerBesideSpringAis.class))
-			.withRootCauseInstanceOf(NoUniqueBeanDefinitionException.class)
-			.havingRootCause()
-			.withMessageContaining(McpSyncServerCustomizer.class.getName())
-			.withMessageContaining("ownServerCustomizer")
-			.withMessageContaining("servletMcpSyncServerCustomizer");
-	}
-
-	@Test
-	void startup_statefulServerUnderAPrimaryCustomizerWithoutImmediateExecution_shouldStopNamingTheCustomizerAndTheFix()
+	void startup_statefulServerUnderACustomizerThatTurnsImmediateExecutionOff_shouldStopNamingTheCustomizerAndTheFix()
 			throws Exception {
 		HostProcess.Run stopped = startHost(List.of());
 
@@ -155,7 +143,7 @@ class McpCallOnTheRequestThreadTests {
 		assertThat(written).contains("The MCP server bean 'mcpSyncServer' was built without immediateExecution(true)")
 			.contains("'servletMcpSyncServerCustomizer'")
 			.contains("'ownServerCustomizer'")
-			.contains("Add immediateExecution(true) to that customizer");
+			.contains("Remove immediateExecution(false) from that customizer");
 	}
 
 	// The host runs in a JVM of its own, because the stop is what the process exits
@@ -175,9 +163,8 @@ class McpCallOnTheRequestThreadTests {
 
 	@Test
 	void startup_customizerOfTheApplicationOnTheStatelessTransport_shouldStartAndLeaveItUnread() {
-		// The stateless server bean is built without a customizer, and Spring AI's own
-		// customizer bean belongs to the stateful configuration, so the application's
-		// bean is the only one of its type and stays unread.
+		// The stateless server bean collects customizers of its own builder type, so a
+		// customizer of the stateful builder stays unread.
 		try (ConfigurableApplicationContext context = start("STATELESS", CustomizerBesideSpringAis.class)) {
 			ResponseEntity<String> answer = post(context, token("ana"), null, CALL);
 
@@ -263,25 +250,12 @@ class McpCallOnTheRequestThreadTests {
 	@SpringBootConfiguration
 	@EnableAutoConfiguration
 	@Import(Recording.class)
-	static class PrimaryCustomizer {
-
-		@Bean
-		@Primary
-		McpSyncServerCustomizer ownServerCustomizer() {
-			return (server) -> server.immediateExecution(true);
-		}
-
-	}
-
-	@SpringBootConfiguration
-	@EnableAutoConfiguration
-	@Import(Recording.class)
 	static class CustomizerBesideSpringAis {
 
 		static final List<String> CUSTOMIZED = new CopyOnWriteArrayList<>();
 
 		@Bean
-		McpSyncServerCustomizer ownServerCustomizer() {
+		McpServerCustomizer<McpServer.SyncSpecification<?>> ownServerCustomizer() {
 			return (server) -> CUSTOMIZED.add("customized");
 		}
 

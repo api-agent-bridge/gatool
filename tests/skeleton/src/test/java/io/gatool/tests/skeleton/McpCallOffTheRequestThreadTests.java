@@ -68,7 +68,7 @@ class McpCallOffTheRequestThreadTests {
 	private static final String CONVERTED = "--host.shape=converted-without-immediate-execution";
 
 	@Test
-	void startup_underAPrimaryCustomizerWithoutImmediateExecution_shouldStopNamingTheCustomizerAndTheFix()
+	void startup_underACustomizerThatTurnsImmediateExecutionOff_shouldStopNamingTheCustomizerAndTheFix()
 			throws Exception {
 		HostProcess.Run stopped = run(List.of(), "stopped-ana", "stopped-ben");
 
@@ -76,20 +76,19 @@ class McpCallOffTheRequestThreadTests {
 		assertThat(stopped.exitCode()).as(written).isNotZero();
 		assertThat(written).contains("The MCP server bean 'mcpSyncServer' was built without immediateExecution(true)")
 			.contains("'servletMcpSyncServerCustomizer'")
-			.contains("a second bean of that type, 'ownServerCustomizer', which the server took")
-			.contains("Add immediateExecution(true) to that customizer");
+			.contains("a second bean of that type, 'ownServerCustomizer', which changed the setting")
+			.contains("Remove immediateExecution(false) from that customizer");
 	}
 
 	@Test
-	void startup_underACustomizerNamedLikeSpringAisParameter_shouldStopNamingThatCustomizerAndTheFix()
-			throws Exception {
-		HostProcess.Run stopped = run(List.of("--host.customizer=named"), "stopped-ana", "stopped-ben");
+	void startup_underACustomizerOfTheDeprecatedType_shouldStopNamingThatCustomizerAndTheFix() throws Exception {
+		HostProcess.Run stopped = run(List.of("--host.customizer=deprecated"), "stopped-ana", "stopped-ben");
 
 		String written = stopped.stdout() + stopped.stderr();
 		assertThat(stopped.exitCode()).as(written).isNotZero();
 		assertThat(written).contains("The MCP server bean 'mcpSyncServer' was built without immediateExecution(true)")
-			.contains("a second bean of that type, 'mcpSyncServerCustomizer', which the server took")
-			.contains("Add immediateExecution(true) to that customizer");
+			.contains("a second bean of that type, 'deprecatedServerCustomizer', which changed the setting")
+			.contains("Remove immediateExecution(false) from that customizer");
 	}
 
 	@Test
