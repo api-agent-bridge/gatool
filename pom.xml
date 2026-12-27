@@ -72,15 +72,20 @@
 
         <spring-boot.version>4.2.1</spring-boot.version>
         <spring-ai.version>2.1.1</spring-ai.version>
-        <error-prone.version>2.50.0</error-prone.version>
+        <error-prone.version>2.54.0</error-prone.version>
         <!-- The Checkstyle and spring-javaformat versions Spring Boot's own build uses. -->
         <checkstyle.version>10.12.4</checkstyle.version>
         <spring-javaformat.version>0.0.48</spring-javaformat.version>
-        <nullaway.version>0.14.3</nullaway.version>
-        <graphql-java-extended-scalars.version>24.0</graphql-java-extended-scalars.version>
-        <bucket4j.version>8.19.0</bucket4j.version>
-        <lucene.version>10.5.2</lucene.version>
-        <jacoco.version>0.8.14</jacoco.version>
+        <nullaway.version>0.14.4</nullaway.version>
+        <graphql-java-extended-scalars.version>24.1</graphql-java-extended-scalars.version>
+        <bucket4j.version>8.24.0</bucket4j.version>
+        <lucene.version>10.6.1</lucene.version>
+        <jacoco.version>0.8.16</jacoco.version>
+        <!-- The published release the public Java API is compared with, which moves to each
+             release once Maven Central has it. The modules with a public API turn the
+             comparison on. -->
+        <gatool.api-baseline.version>0.1.0</gatool.api-baseline.version>
+        <japicmp.skip>true</japicmp.skip>
         <!-- Sonar reads one file: the aggregate, which is the only report that counts
              tests/skeleton's coverage of the three auto-configuration modules. -->
         <sonar.coverage.jacoco.xmlReportPaths>${maven.multiModuleProjectDirectory}/coverage/target/site/jacoco-aggregate/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
@@ -278,12 +283,12 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-compiler-plugin</artifactId>
-                    <version>3.15.0</version>
+                    <version>3.16.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.5.6</version>
+                    <version>3.7.0</version>
                 </plugin>
                 <!-- Implementation-Title and Implementation-Version come from each module's
                      name and version, so a jar on a classpath says which module and which
@@ -315,7 +320,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-enforcer-plugin</artifactId>
-                    <version>3.6.3</version>
+                    <version>3.8.0</version>
                 </plugin>
                 <!-- Spring's formatter, the one Spring Boot formats its own code with. The
                      validate goal fails the build on a file the formatter would change;
@@ -356,7 +361,7 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-source-plugin</artifactId>
-                    <version>3.4.0</version>
+                    <version>3.5.0</version>
                 </plugin>
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
@@ -376,7 +381,7 @@
                 <plugin>
                     <groupId>org.sonatype.central</groupId>
                     <artifactId>central-publishing-maven-plugin</artifactId>
-                    <version>0.11.0</version>
+                    <version>0.12.0</version>
                 </plugin>
                 <!-- A release runs versions:set from the command line, and Maven
                      resolves an unpinned command-line plugin to its newest release, so
@@ -385,7 +390,7 @@
                 <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>versions-maven-plugin</artifactId>
-                    <version>2.22.0</version>
+                    <version>2.26.0</version>
                 </plugin>
                 <!-- The coverage module unpacks the classes of the four modules its floor
                      covers, so the version is pinned here like every other plugin's. -->
@@ -394,15 +399,23 @@
                     <artifactId>maven-dependency-plugin</artifactId>
                     <version>3.11.0</version>
                 </plugin>
-                <!-- The comparison starts at the first patch release of a line, because a
-                     first release cannot compare against an earlier one. The version and
-                     the rules live here so that turning the check on later is one
-                     execution block. -->
+                <!-- Compares the public Java API with the last published release. The release
+                     profile runs it, so CI checks every pull request. A minor release may
+                     break the API on purpose: the module then excludes the changed member
+                     in its own POM, and CHANGELOG.md names the change. -->
                 <plugin>
                     <groupId>com.github.siom79.japicmp</groupId>
                     <artifactId>japicmp-maven-plugin</artifactId>
-                    <version>0.26.5</version>
+                    <version>1.1.0</version>
                     <configuration>
+                        <oldVersion>
+                            <dependency>
+                                <groupId>${project.groupId}</groupId>
+                                <artifactId>${project.artifactId}</artifactId>
+                                <version>${gatool.api-baseline.version}</version>
+                                <type>jar</type>
+                            </dependency>
+                        </oldVersion>
                         <parameter>
                             <onlyModified>true</onlyModified>
                             <breakBuildOnBinaryIncompatibleModifications>true</breakBuildOnBinaryIncompatibleModifications>
@@ -415,6 +428,14 @@
                                 <exclude>io.gatool.boot.internal</exclude>
                                 <exclude>io.gatool.boot.mcp.internal</exclude>
                                 <exclude>io.gatool.boot.inprocess.internal</exclude>
+                                <!-- The properties classes, whose getters and setters
+                                     serve Spring Boot's binder and may change in any
+                                     release. The README's Compatibility section says so. -->
+                                <exclude>io.gatool.boot.autoconfigure.GAToolProperties</exclude>
+                                <exclude>io.gatool.boot.autoconfigure.GAToolApiProperties</exclude>
+                                <exclude>io.gatool.boot.autoconfigure.GAToolMcpProperties</exclude>
+                                <exclude>io.gatool.boot.autoconfigure.GAToolDevProperties</exclude>
+                                <exclude>io.gatool.boot.autoconfigure.GAToolElicitationProperties</exclude>
                             </excludes>
                         </parameter>
                     </configuration>
@@ -439,7 +460,7 @@
                 <plugin>
                     <groupId>org.sonarsource.scanner.maven</groupId>
                     <artifactId>sonar-maven-plugin</artifactId>
-                    <version>5.1.0.4751</version>
+                    <version>5.9.0.7382</version>
                 </plugin>
             </plugins>
         </pluginManagement>
@@ -652,6 +673,19 @@
                                 <phase>verify</phase>
                                 <goals>
                                     <goal>sign</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>com.github.siom79.japicmp</groupId>
+                        <artifactId>japicmp-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>compare-public-api</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>cmp</goal>
                                 </goals>
                             </execution>
                         </executions>

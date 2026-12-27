@@ -17,6 +17,11 @@
     <!-- The MCP flavour, on top of the core. The MCP starter is an empty jar that
          depends on this module and on Spring AI's MCP server starter, which is the
          shape Spring Boot's reference asks for when a library has several flavours. -->
+
+    <properties>
+        <japicmp.skip>false</japicmp.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.gatool</groupId>

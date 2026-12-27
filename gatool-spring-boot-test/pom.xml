@@ -17,6 +17,11 @@
     <!-- The code behind gatool-spring-boot-starter-test, kept apart from the starter the
          way spring-boot-test sits apart from spring-boot-starter-test, so test support
          stays out of the runtime jars and a team can depend on this module alone. -->
+
+    <properties>
+        <japicmp.skip>false</japicmp.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.gatool</groupId>

@@ -2,7 +2,7 @@
 #
 # Every line comes from an observed run, because the suite treats a listed
 # scenario that passes as a stale entry and fails the run. Measured
-# against @modelcontextprotocol/conformance@0.2.0-alpha.11 with
+# against @modelcontextprotocol/conformance@0.2.0 with
 # --requirements 2025-11-25, which reported 41 passed and then "Baseline check
 # passed: all failures are expected". The suite also runs json-schema-2020-12
 # and server-sse-polling, which it reports as pending and leaves unscored, so

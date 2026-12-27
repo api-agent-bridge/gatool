@@ -36,12 +36,15 @@
   `{tool}` stands for the tool name.
 - `gatool.elicitation.ignore-where-unsupported`, off by default, lets a
   deployment that cannot ask start with such tools running without asking.
+
 ### Dependencies
 
 - GATool now builds on Spring Boot 4.2 and Spring AI 2.1, which bring
   graphql-java 26, Spring for GraphQL 2.1 and MCP Java SDK 2.2. Spring Boot
   4.1.x and Spring AI 2.0.x are no longer supported.
 - The Tomcat pin is gone, because Spring Boot 4.2.1 manages 11.0.30.
+- Bucket4j moves to 8.24, Lucene to 10.6 and graphql-java-extended-scalars to
+  24.1.
 
 ### Behaviour changes
 
