@@ -1498,8 +1498,8 @@ agent host sets its own. Set it at or above
 `spring.ai.mcp.server.request-timeout`. The server keeps asking after the
 client gave up, until the user answers or the request timeout ends the wait. A
 client that closes its session ends the wait at once: MCP Java SDK 2.2.1 fails
-the open question, the call ends as `elicitation-failed`, and GATool logs an
-ERROR with the SDK's "Stream closed". A connection that drops without closing
+the open question, the call ends as `elicitation-failed`, and GATool logs one
+WARN line. A connection that drops without closing
 the session leaves the wait running, and Tomcat learns of the drop when the
 timeout answer is written to it. An accept that arrives after the client gave
 up still runs the operation, and its result goes unread, even after the client

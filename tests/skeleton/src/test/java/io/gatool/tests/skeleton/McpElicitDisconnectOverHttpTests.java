@@ -75,7 +75,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * it waits. A client that closes its session sends {@code DELETE}, and MCP Java SDK 2.2.1
  * then fails every question of the session with
  * {@code RuntimeException("Stream closed")}. The call ends at once as
- * {@code elicitation-failed} and gives its thread back.
+ * {@code elicitation-failed} and gives its thread back, and GATool logs one WARN line.
  *
  * <p>
  * A connection that drops without a {@code DELETE} leaves the question waiting, and the
@@ -207,7 +207,13 @@ class McpElicitDisconnectOverHttpTests {
 			assertThat(Duration.ofNanos(RecordingApplication.stoppedAt - started))
 				.as("the call ended before the request timeout")
 				.isLessThan(REQUEST_TIMEOUT);
-			awaitLine(output, mark, "The confirmation for topRatedMovies failed before the user could answer.");
+			awaitLine(output, mark, STREAM_COMPLETED);
+			assertThat(
+					output.toString().substring(mark).lines().filter((line) -> WARN_OR_ERROR.matcher(line).lookingAt()))
+				.as("lines at WARN or ERROR after the client closed its session")
+				.singleElement(InstanceOfAssertFactories.STRING)
+				.contains(" WARN ")
+				.contains("The client closed its session before the user answered the confirmation for topRatedMovies");
 			assertThat(MoviesApiServer.graphQlCalls()).isEqualTo(before);
 			call.get(10, TimeUnit.SECONDS);
 		}

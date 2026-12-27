@@ -52,8 +52,8 @@
 - Over stdio, tool calls run on the MCP SDK's thread pool, so a slow call no
   longer holds up the next message.
 - A client that closes its session while a tool waits for the user ends the
-  call at once as `elicitation-failed`, where the call used to run on to the
-  request timeout.
+  call at once as `elicitation-failed` with one WARN line, where the call
+  used to run on to the request timeout.
 - On the stateful transport, the response stream of a method the server does
   not serve now ends after the `-32601`.
 - `gatool.mcp.transport.max-request-body-size` also sets the limit of Spring
