@@ -14,6 +14,10 @@
     <name>gatool-core</name>
     <description>The tool model and GraphQL operation handling of GATool, free of Spring</description>
 
+    <properties>
+        <japicmp.skip>false</japicmp.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.graphql-java</groupId>

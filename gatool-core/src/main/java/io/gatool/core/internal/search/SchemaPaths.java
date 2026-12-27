@@ -18,6 +18,7 @@ package io.gatool.core.internal.search;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -198,7 +199,7 @@ public final class SchemaPaths {
 				// object.
 			}
 		}
-		return reached;
+		return Collections.unmodifiableMap(reached);
 	}
 
 	private static String stepOf(String pathSoFar, String typeName, GraphQLFieldDefinition field,

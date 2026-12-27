@@ -1932,7 +1932,7 @@ as well. A client that sends a cursor reads every tool either way.
 
 Every build runs the official
 [MCP conformance suite](https://www.npmjs.com/package/@modelcontextprotocol/conformance),
-version 0.2.0-alpha.11, against a fixture application, with
+version 0.2.0, against a fixture application, with
 `--requirements 2025-11-25`, once in stateless mode and once in stateful mode.
 This release claims the tool contract and the transport rules, and these
 scenarios pass in both modes:

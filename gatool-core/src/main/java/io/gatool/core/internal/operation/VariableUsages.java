@@ -17,6 +17,7 @@
 package io.gatool.core.internal.operation;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -102,7 +103,7 @@ public final class VariableUsages {
 		collectDirectives(schema, file.operation().getDirectives(), usagesByVariable);
 		collectArguments(schema, rootType, file.operation().getSelectionSet(), fragments, new HashSet<>(),
 				usagesByVariable);
-		return usagesByVariable;
+		return Collections.unmodifiableMap(usagesByVariable);
 	}
 
 	private static void collectArguments(GraphQLSchema schema, @Nullable GraphQLFieldsContainer parent,

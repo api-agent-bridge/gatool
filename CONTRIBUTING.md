@@ -117,6 +117,18 @@ again keeps the history. `docker rm -f gatool-sonar` removes it.
   `CheckSettings` grows. A record pattern that matches every component of
   such a record still changes with it, because the pattern names each
   component.
+- **The public Java API stays compatible.** The release profile compares it with
+  the last published release, and CI runs that on every pull request:
+
+  ```bash
+  ./mvnw clean verify -Prelease -Dgpg.skip=true -DskipTests
+  ```
+
+  A minor release may break the API on purpose. The module then excludes the
+  changed member from the comparison in its own `pom.xml`, and `CHANGELOG.md`
+  names the change. Once a release is on Maven Central,
+  `gatool.api-baseline.version` in the root `pom.xml` moves to it, and those
+  excludes go.
 - **A public type with more than a few values gets a builder.** `GATool` is
   built through `GATool.builder()`, so each value is named where it is set and
   a value added later is one more method.

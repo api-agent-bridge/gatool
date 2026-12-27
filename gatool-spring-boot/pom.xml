@@ -17,6 +17,11 @@
     <!-- The core of both flavours. gatool-mcp-spring-boot and gatool-in-process-spring-boot
          depend on this module and add their own auto-configuration, which is the shape
          Spring Boot's reference asks for when a library has several flavours. -->
+
+    <properties>
+        <japicmp.skip>false</japicmp.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.gatool</groupId>

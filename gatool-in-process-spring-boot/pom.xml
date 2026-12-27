@@ -18,6 +18,11 @@
          jar that depends on this module and on spring-ai-model, and every MCP artifact
          stays out, so an application that wants in-process tools alone keeps the MCP
          server away. -->
+
+    <properties>
+        <japicmp.skip>false</japicmp.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.gatool</groupId>

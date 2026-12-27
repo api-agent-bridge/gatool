@@ -3,7 +3,7 @@
 #
 # Every line comes from an observed run, because the suite treats a listed
 # scenario that passes as a stale entry and fails the run. Measured
-# against @modelcontextprotocol/conformance@0.2.0-alpha.11 with
+# against @modelcontextprotocol/conformance@0.2.0 with
 # --requirements 2025-11-25 and the fixture started with
 # --spring.ai.mcp.server.protocol=STREAMABLE. Two failures the suite reports,
 # json-schema-2020-12 and server-sse-polling, are pending and unscored, so they
