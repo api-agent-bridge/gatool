@@ -20,11 +20,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
 
+import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.springframework.ai.mcp.customizer.McpSyncServerCustomizer;
+import org.springframework.ai.mcp.customizer.McpServerCustomizer;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.ResolvableType;
 
 import io.gatool.boot.mcp.internal.server.ImmediateExecution;
 
@@ -34,13 +37,12 @@ import io.gatool.boot.mcp.internal.server.ImmediateExecution;
  *
  * <p>
  * {@link GAToolMcpAutoConfiguration.RequestThreadCheck} requires
- * {@code immediateExecution(true)} for a servlet application, and
- * {@link GAToolMcpAutoConfiguration.Stateful} requires it over stdio. While
- * {@code gatool.mcp.stdio.elicitation} is true, the stdio check requires the setting off
- * instead, because a tool that asks the user waits for an answer that arrives on the
- * thread that reads stdin. The class holds the check and its reports so that the
- * auto-configuration keeps its bean methods and little else. The log line keeps the
- * auto-configuration's category, so a level set on that class still covers it.
+ * {@code immediateExecution(true)} for a servlet application. Over stdio
+ * {@link GAToolMcpAutoConfiguration.Stateful} requires the setting off where a tool asks
+ * the user, because the answer arrives on the thread that reads stdin. The class holds
+ * the check and its reports so that the auto-configuration keeps its bean methods and
+ * little else. The log line keeps the auto-configuration's category, so a level set on
+ * that class still covers it.
  *
  * @author Željko Kozina
  */
@@ -48,21 +50,17 @@ final class ImmediateExecutionCheck {
 
 	private static final Log logger = LogFactory.getLog(GAToolMcpAutoConfiguration.class);
 
-	// The McpSyncServerCustomizer bean Spring AI contributes, which is the one that sets
-	// immediateExecution(true) on the stateful server. The startup report names every
-	// bean of that type beside it, because one of those is what the server took.
+	// The customizer bean Spring AI contributes in a servlet application, which sets
+	// immediateExecution(true) on the stateful server and runs ahead of every other. The
+	// startup report names the beans beside it, because one of those changed the setting.
 	private static final String SPRING_AI_SERVER_CUSTOMIZER = "servletMcpSyncServerCustomizer";
 
-	// The McpSyncServerCustomizer bean GATool contributes over stdio, where Spring AI's
-	// own carries a servlet condition and stays absent. The startup report leaves this
-	// name out beside Spring AI's, so the names that remain belong to the application,
-	// and one of those is what the server took.
-	private static final String GATOOL_STDIO_SERVER_CUSTOMIZER = "gaToolStdioMcpSyncServerCustomizer";
-
-	// The closing sentence of the warning for an unreadable setting, wherever the check
-	// requires immediate execution.
-	private static final String KEEP_THE_SETTING = "Keep immediateExecution(true) in this application's "
-			+ "McpSyncServerCustomizer bean.";
+	// The type Spring AI's stateful server bean collects its customizers by. A bean of
+	// the
+	// deprecated McpSyncServerCustomizer extends it, so the lookup finds both.
+	private static final ResolvableType SERVER_CUSTOMIZER = ResolvableType
+		.forType(new ParameterizedTypeReference<McpServerCustomizer<McpServer.SyncSpecification<?>>>() {
+		});
 
 	private ImmediateExecutionCheck() {
 	}
@@ -136,43 +134,23 @@ final class ImmediateExecutionCheck {
 				unreadableWarning(beanName,
 						"each tool call runs on the request thread, which is where it reads "
 								+ "the caller. A call that arrives on another thread is refused when it arrives.",
-						KEEP_THE_SETTING),
+						"Leave immediateExecution(false) out of this application's McpServerCustomizer beans."),
 				describeWorkerThreadServer(beanName, stateful, ownCustomizers),
 				actOnWorkerThreadServer(beanName, stateful, ownCustomizers));
 	}
 
 	/**
-	 * The report a stdio server reads, where every answer leaves through one queue of the
-	 * MCP SDK.
-	 * @param beanName the name of the server bean
-	 * @param ownCustomizers the names of the customizer beans of the application
-	 * @return the report for that bean
-	 */
-	static ImmediateExecutionReport overStdio(String beanName, List<String> ownCustomizers) {
-		return new ImmediateExecutionReport(
-				unreadableWarning(beanName,
-						"each tool call runs on the thread that reads stdin. Two answers "
-								+ "emitted at once cost this server the second answer and the transport.",
-						KEEP_THE_SETTING),
-				describeStdioWorkerThreadServer(beanName, ownCustomizers),
-				actOnStdioWorkerThreadServer(beanName, ownCustomizers));
-	}
-
-	/**
-	 * The report a stdio server reads while {@code gatool.mcp.stdio.elicitation} is true,
-	 * where a tool that asks the user waits for an answer that arrives on the thread that
-	 * reads stdin.
+	 * The report a stdio server reads where a tool asks the user, whose answer arrives on
+	 * the thread that reads stdin.
 	 * @param beanName the name of the server bean
 	 * @param ownCustomizers the names of the customizer beans of the application
 	 * @return the report for that bean
 	 */
 	static ImmediateExecutionReport overStdioWhileAsking(String beanName, List<String> ownCustomizers) {
-		return new ImmediateExecutionReport(
-				unreadableWarning(beanName,
-						"each tool call runs off the thread that reads stdin, which is where the user's answer arrives "
-								+ "while " + McpStartupStops.STDIO_ELICITATION_PROPERTY + " is true.",
-						"Leave immediateExecution(true) out of this application's McpSyncServerCustomizer bean while "
-								+ McpStartupStops.STDIO_ELICITATION_PROPERTY + " is true."),
+		return new ImmediateExecutionReport(unreadableWarning(beanName,
+				"each tool call runs off the thread that reads stdin, which is where the user's answer " + "arrives.",
+				"Leave immediateExecution(true) out of this application's McpServerCustomizer beans, because a "
+						+ "tool asks the user."),
 				describeStdioReaderThreadServer(beanName, ownCustomizers),
 				actOnStdioReaderThreadServer(beanName, ownCustomizers));
 	}
@@ -189,65 +167,33 @@ final class ImmediateExecutionCheck {
 				+ whatGAToolCannotTell + " " + advice;
 	}
 
-	// What the startup report says happened over stdio.
-	// The first four sentences hold for every shape: what the bean was built without,
-	// what the SDK's one queue does with two answers at once, what that costs, and what
-	// GATool asks for. The last one says where the setting was dropped.
-	private static String describeStdioWorkerThreadServer(String beanName, List<String> ownCustomizers) {
-		return "The MCP server bean '" + beanName
-				+ "' was built without immediateExecution(true), so the MCP SDK would run each tool call on a "
-				+ "worker thread of Reactor's bounded elastic scheduler. Over stdio the SDK writes every "
-				+ "answer through one queue that takes one answer at a time, and an answer emitted beside "
-				+ "another is dropped. The SDK then closes the transport, and the server stops answering "
-				+ "while its process stays up. GATool asks for immediate execution so that every answer "
-				+ "leaves on the thread that reads stdin. "
-				+ customizersFound(ownCustomizers,
-						"Either this bean was built elsewhere and the builder that built it left the setting out, "
-								+ "or " + McpStartupStops.STDIO_ELICITATION_PROPERTY
-								+ " holds another word that binds false, such as off: GATool registers its own "
-								+ "customizer only while that property is unset or is the word false.",
-						"This context holds the McpSyncServerCustomizer bean '",
-						"This context holds the McpSyncServerCustomizer beans '");
-	}
-
-	// What the startup report says to change over stdio.
-	private static String actOnStdioWorkerThreadServer(String beanName, List<String> ownCustomizers) {
-		if (ownCustomizers.isEmpty()) {
-			return "Add immediateExecution(true) to the builder that builds '" + beanName + "', or remove that "
-					+ "server bean, and GATool's own customizer sets it. Where "
-					+ McpStartupStops.STDIO_ELICITATION_PROPERTY + " holds another word for false, write false.";
-		}
-		return "Add immediateExecution(true) to "
-				+ ((ownCustomizers.size() == 1) ? "that customizer" : "the customizer the server took")
-				+ ", as in server -> server.immediateExecution(true), chained with whatever else it sets, or "
-				+ "remove the bean, and GATool's own customizer sets it.";
-	}
-
-	// What the startup report says happened over stdio while a tool can ask the user.
-	// The first three sentences hold for every shape: what the property asks for, what
-	// the bean was built with, and why a question then waits until the request timeout.
-	// The last one says where the setting came from.
+	// What the startup report says happened over stdio where a tool asks the user.
+	// The first three sentences hold for every shape: what asking needs, what the bean
+	// was
+	// built with, and why a question then waits until the request timeout. The last one
+	// says where the setting came from.
 	private static String describeStdioReaderThreadServer(String beanName, List<String> ownCustomizers) {
-		return McpStartupStops.STDIO_ELICITATION_PROPERTY + " is true, so a tool can ask the user over stdio, and "
-				+ "the server must run each tool call off the thread that reads stdin. The MCP server bean '" + beanName
+		return "A tool of this application asks the user before each call, so over stdio the server must run each "
+				+ "tool call off the thread that reads stdin. The MCP server bean '" + beanName
 				+ "' was built with immediateExecution(true), which runs each tool call on that "
 				+ "thread. The user's answer arrives on the same thread, so a tool that asks would hold it while "
 				+ "it waits, and every question would end when spring.ai.mcp.server.request-timeout runs out. "
 				+ customizersFound(ownCustomizers,
 						"This bean was built elsewhere, so the builder that built it set immediate execution.",
-						"This context holds the McpSyncServerCustomizer bean '",
-						"This context holds the McpSyncServerCustomizer beans '");
+						"This context holds the McpServerCustomizer bean '",
+						"This context holds the McpServerCustomizer beans '");
 	}
 
-	// What the startup report says to change over stdio while a tool can ask the user.
+	// What the startup report says to change over stdio where a tool asks the user.
 	private static String actOnStdioReaderThreadServer(String beanName, List<String> ownCustomizers) {
-		String keepTheThread = ", or leave " + McpStartupStops.STDIO_ELICITATION_PROPERTY
-				+ " off, which keeps each tool call on the thread that reads stdin.";
 		if (ownCustomizers.isEmpty()) {
-			return "Remove immediateExecution(true) from the builder that builds '" + beanName + "'" + keepTheThread;
+			return "Remove immediateExecution(true) from the builder that builds '" + beanName + "'.";
 		}
-		return "Remove immediateExecution(true) from "
-				+ ((ownCustomizers.size() == 1) ? "that customizer" : "the customizer the server took") + keepTheThread;
+		return "Remove immediateExecution(true) from " + theCustomizer(ownCustomizers) + ".";
+	}
+
+	private static String theCustomizer(List<String> ownCustomizers) {
+		return (ownCustomizers.size() == 1) ? "that customizer" : "the customizer that sets it";
 	}
 
 	// Returns the clause that names the customizer beans of the application, built from
@@ -259,28 +205,26 @@ final class ImmediateExecutionCheck {
 			return forNone;
 		}
 		if (ownCustomizers.size() == 1) {
-			return forOne + ownCustomizers.get(0) + "', which the server took.";
+			return forOne + ownCustomizers.get(0) + "', which changed the setting.";
 		}
-		return forSeveral + String.join("', '", ownCustomizers) + "', one of which the server took.";
+		return forSeveral + String.join("', '", ownCustomizers) + "', one of which changed the setting.";
 	}
 
-	// Returns the names of the McpSyncServerCustomizer beans of the application, which
-	// are the beans of that type beside the one Spring AI contributes over HTTP and the
-	// one GATool contributes over stdio.
+	// Returns the names of the server customizer beans of the application, which are the
+	// beans of that type beside the one Spring AI contributes over HTTP.
 	private static List<String> customizersOfTheApplication(ConfigurableListableBeanFactory beanFactory) {
-		List<String> names = new ArrayList<>(
-				List.of(beanFactory.getBeanNamesForType(McpSyncServerCustomizer.class, true, false)));
+		List<String> names = new ArrayList<>(List.of(beanFactory.getBeanNamesForType(SERVER_CUSTOMIZER, true, false)));
 		names.remove(SPRING_AI_SERVER_CUSTOMIZER);
-		names.remove(GATOOL_STDIO_SERVER_CUSTOMIZER);
 		return names;
 	}
 
 	// What the startup report says happened.
 	// The first three sentences hold for every shape: what the bean was built without,
 	// what GATool reads on the request thread, and what a worker thread costs. The last
-	// one says where the setting was dropped, which differs between a stateful server
-	// Spring AI built under a customizer of the application's own and a server bean the
-	// application built itself.
+	// one says where the setting was dropped, which differs between a server Spring AI
+	// built
+	// under a customizer of the application's own and a server bean the application built
+	// itself.
 	private static String describeWorkerThreadServer(String beanName, boolean stateful, List<String> ownCustomizers) {
 		StringBuilder description = new StringBuilder("The MCP server bean '").append(beanName)
 			.append("' was built without immediateExecution(true), so the MCP SDK would run each tool call on a "
@@ -290,15 +234,14 @@ final class ImmediateExecutionCheck {
 					+ "shares one rate limit, and under MODE_INHERITABLETHREADLOCAL a call can reach the API with "
 					+ "the token of another caller. ");
 		if (!stateful) {
-			return description
-				.append("Spring AI sets the setting on the stateless server bean it builds, and this "
-						+ "bean was built elsewhere, so the builder that built it left the setting out.")
+			return description.append("Spring AI sets the setting on the stateless server bean it builds, so either a "
+					+ "McpServerCustomizer bean of this application turned it off, or this bean was built elsewhere "
+					+ "and the builder that built it left the setting out.")
 				.toString();
 		}
-		return description
-			.append("Spring AI asks for immediate execution through its McpSyncServerCustomizer " + "bean '")
+		return description.append("Spring AI asks for immediate execution through its McpServerCustomizer bean '")
 			.append(SPRING_AI_SERVER_CUSTOMIZER)
-			.append("', and ")
+			.append("', which runs first, and ")
 			.append(customizersFound(ownCustomizers,
 					"this bean was built elsewhere, so the builder that built it left the setting out.",
 					"this context holds a second bean of that type, '",
@@ -309,11 +252,8 @@ final class ImmediateExecutionCheck {
 	// What the startup report says to change.
 	private static String actOnWorkerThreadServer(String beanName, boolean stateful, List<String> ownCustomizers) {
 		if (stateful && !ownCustomizers.isEmpty()) {
-			return "Add immediateExecution(true) to "
-					+ ((ownCustomizers.size() == 1) ? "that customizer" : "the customizer the server took")
-					+ ", as in server -> server.immediateExecution(true)"
-					+ ".requestTimeout(Duration.ofSeconds(30)), or remove the bean, and Spring AI's own customizer "
-					+ "sets it.";
+			return "Remove immediateExecution(false) from " + theCustomizer(ownCustomizers)
+					+ ", and the setting of Spring AI's own customizer stays on.";
 		}
 		return "Add immediateExecution(true) to the builder that builds '" + beanName + "', or remove that bean, "
 				+ "and Spring AI builds the server with the setting on.";

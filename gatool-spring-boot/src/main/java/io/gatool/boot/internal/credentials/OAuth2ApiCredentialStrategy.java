@@ -26,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpRequest;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.http.converter.FormHttpMessageConverter;
@@ -211,10 +212,14 @@ public final class OAuth2ApiCredentialStrategy implements BuiltInCredentialStrat
 		if (builder == null) {
 			return null;
 		}
+		OAuth2ErrorResponseErrorHandler errorHandler = new OAuth2ErrorResponseErrorHandler();
 		return builder.clone().configureMessageConverters((converters) -> {
 			converters.addCustomConverter(new FormHttpMessageConverter());
 			converters.addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter());
-		}).defaultStatusHandler(new OAuth2ErrorResponseErrorHandler()).build();
+		})
+			.defaultStatusHandler(HttpStatusCode::isError,
+					(request, response) -> errorHandler.handleError(request.getURI(), request.getMethod(), response))
+			.build();
 	}
 
 	private static OAuth2ClientHttpRequestInterceptor buildInterceptor(String registrationId,

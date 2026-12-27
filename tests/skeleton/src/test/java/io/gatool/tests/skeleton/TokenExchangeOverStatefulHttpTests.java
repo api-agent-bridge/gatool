@@ -71,7 +71,7 @@ class TokenExchangeOverStatefulHttpTests {
 		try (McpSyncClient client = McpClient
 			.sync(HttpClientStreamableHttpTransport.builder("http://127.0.0.1:" + this.port)
 				.endpoint("/mcp")
-				.httpRequestCustomizer(
+				.addHttpRequestCustomizer(
 						(builder, method, uri, body, context) -> builder.header("Authorization", "Bearer " + caller))
 				.build())
 			.requestTimeout(Duration.ofSeconds(20))

@@ -94,7 +94,7 @@ class McpElicitSettingsOverHttpTests {
 			assertThat(text(result)).isEqualTo("The user did not answer the confirmation for topRatedMovies within "
 					+ "1 second (spring.ai.mcp.server.request-timeout), so the API was not called.");
 			// The client stays open until the handler returns the late accept, and the
-			// SDK then posts it to the server. MCP Java SDK 2.0.0 logs the unknown-id
+			// SDK then posts it to the server. MCP Java SDK 2.2.1 logs the unknown-id
 			// line at ERROR for an answer to a request that already ended, so the output
 			// is read until that line shows that the late accept reached the server, and
 			// the API count is read after that.

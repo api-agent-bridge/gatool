@@ -46,11 +46,10 @@ import io.gatool.boot.mcp.autoconfigure.GAToolMcpAutoConfiguration;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * A tool marked elicit in a context configured for stdio with
- * {@code gatool.mcp.stdio.elicitation} on, with the tool handler called directly: each
- * test takes the stateful handler from the context and calls it with an exchange of its
- * own, so the call stays inside this JVM. The handler asks through the exchange it is
- * given, and a handler called without one answers the unsupported text.
+ * A tool marked elicit in a context configured for stdio, with the tool handler called
+ * directly: each test takes the stateful handler from the context and calls it with an
+ * exchange of its own, so the call stays inside this JVM. The handler asks through the
+ * exchange it is given, and a handler called without one answers the unsupported text.
  *
  * <p>
  * {@link McpStdioElicitOverPipesTests} runs the same tool end to end over the pipes of a
@@ -66,7 +65,7 @@ class McpStdioElicitTests {
 				GAToolAutoConfiguration.class, McpServerJsonMapperAutoConfiguration.class,
 				GAToolMcpAutoConfiguration.class))
 		.withPropertyValues("spring.ai.mcp.server.protocol=STREAMABLE", "spring.ai.mcp.server.stdio=true",
-				"gatool.mcp.stdio.elicitation=true", "gatool.mcp.stdio.granted-scopes=",
+				"gatool.mcp.stdio.granted-scopes=",
 				"gatool.api.schema.location=classpath:io/gatool/fixtures/movies/movies.graphqls",
 				"gatool.mcp.operations.locations=classpath:gatool/elicit/",
 				"gatool.in-process.operations.locations=optional:classpath*:gatool/none/")

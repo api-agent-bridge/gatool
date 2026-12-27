@@ -40,8 +40,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class UntestedSpringVersionsWarningTests {
 
-	private static final String TESTED_LINES = "GATool tested this release on Spring Boot 4.1.x and Spring AI "
-			+ "2.0.x from 2.0.1. This application runs ";
+	private static final String TESTED_LINES = "GATool tested this release on Spring Boot 4.2.x and Spring AI "
+			+ "2.1.x. This application runs ";
 
 	private static final String ACTION = " Move it to those lines, or continue on this combination knowing "
 			+ "GATool's tests did not cover it: the README's Requirements section says what that means.";
@@ -50,7 +50,7 @@ class UntestedSpringVersionsWarningTests {
 	void warnWhereSpringVersionsAreUntested_bothOnTheTestedLine_shouldStaySilent() {
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.1.1", "2.0.1");
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.2.1", "2.1.1");
 
 		assertThat(warnings(lines)).isEmpty();
 	}
@@ -59,83 +59,83 @@ class UntestedSpringVersionsWarningTests {
 	void warnWhereSpringVersionsAreUntested_springBootBelowTheTestedLine_shouldWarnNamingBothVersions() {
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.0.8", "2.0.1");
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.1.1", "2.1.1");
 
 		assertThat(warnings(lines))
-			.containsExactly(TESTED_LINES + "Spring Boot 4.0.8 and Spring AI 2.0.1, an untested combination." + ACTION);
+			.containsExactly(TESTED_LINES + "Spring Boot 4.1.1 and Spring AI 2.1.1, an untested combination." + ACTION);
 	}
 
 	@Test
 	void warnWhereSpringVersionsAreUntested_springBootAboveTheTestedLine_shouldWarnNamingBothVersions() {
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.2.0", "2.0.1");
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.3.0", "2.1.1");
 
 		assertThat(warnings(lines))
-			.containsExactly(TESTED_LINES + "Spring Boot 4.2.0 and Spring AI 2.0.1, an untested combination." + ACTION);
+			.containsExactly(TESTED_LINES + "Spring Boot 4.3.0 and Spring AI 2.1.1, an untested combination." + ACTION);
 	}
 
 	@Test
-	void warnWhereSpringVersionsAreUntested_springAiBelowTheFixedPatch_shouldWarnNamingBothVersions() {
+	void warnWhereSpringVersionsAreUntested_springAiOnThePreviousLine_shouldWarnNamingBothVersions() {
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.1.1", "2.0.0");
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.2.1", "2.0.1");
 
 		assertThat(warnings(lines))
-			.containsExactly(TESTED_LINES + "Spring Boot 4.1.1 and Spring AI 2.0.0, an untested combination." + ACTION);
+			.containsExactly(TESTED_LINES + "Spring Boot 4.2.1 and Spring AI 2.0.1, an untested combination." + ACTION);
 	}
 
 	@Test
-	void warnWhereSpringVersionsAreUntested_springAiOnAnOlderLine_shouldWarnNamingBothVersions() {
+	void warnWhereSpringVersionsAreUntested_springAiOnAnOlderMajorLine_shouldWarnNamingBothVersions() {
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.1.1", "1.1.0");
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.2.1", "1.1.0");
 
 		assertThat(warnings(lines))
-			.containsExactly(TESTED_LINES + "Spring Boot 4.1.1 and Spring AI 1.1.0, an untested combination." + ACTION);
+			.containsExactly(TESTED_LINES + "Spring Boot 4.2.1 and Spring AI 1.1.0, an untested combination." + ACTION);
 	}
 
 	@Test
 	void warnWhereSpringVersionsAreUntested_springBootVersionUnreadable_shouldWarnThatItCouldNotBeRead() {
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested(null, "2.0.1");
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested(null, "2.1.1");
 
 		assertThat(warnings(lines)).containsExactly(TESTED_LINES + "a version of Spring Boot that GATool could "
-				+ "not read and Spring AI 2.0.1, an untested combination." + ACTION);
+				+ "not read and Spring AI 2.1.1, an untested combination." + ACTION);
 	}
 
 	@Test
 	void warnWhereSpringVersionsAreUntested_springAiVersionUnreadable_shouldWarnThatItCouldNotBeRead() {
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.1.1", null);
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.2.1", null);
 
-		assertThat(warnings(lines)).containsExactly(TESTED_LINES + "Spring Boot 4.1.1 and a version of Spring AI "
+		assertThat(warnings(lines)).containsExactly(TESTED_LINES + "Spring Boot 4.2.1 and a version of Spring AI "
 				+ "that GATool could not read, an untested combination." + ACTION);
 	}
 
 	@Test
 	void warnWhereSpringVersionsAreUntested_springBootCarriesAQualifier_shouldWarnNamingTheVersionFound() {
-		// 4.1 matches the tested line's numbers, and the qualifier still takes the build
+		// 4.2 matches the tested line's numbers, and the qualifier still takes the build
 		// outside it: a
-		// SNAPSHOT of 4.1.1 is not the released 4.1.1 this release was tested against.
+		// SNAPSHOT of 4.2.1 is not the released 4.2.1 this release was tested against.
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.1.1-SNAPSHOT", "2.0.1");
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.2.1-SNAPSHOT", "2.1.1");
 
 		assertThat(warnings(lines)).containsExactly(
-				TESTED_LINES + "Spring Boot 4.1.1-SNAPSHOT and Spring AI 2.0.1, an untested combination." + ACTION);
+				TESTED_LINES + "Spring Boot 4.2.1-SNAPSHOT and Spring AI 2.1.1, an untested combination." + ACTION);
 	}
 
 	@Test
 	void warnWhereSpringVersionsAreUntested_springAiCarriesAQualifier_shouldWarnNamingTheVersionFound() {
 		ListAppender<ILoggingEvent> lines = watchTheAutoConfiguration();
 
-		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.1.1", "2.0.1-M1");
+		SpringVersionChecks.warnWhereSpringVersionsAreUntested("4.2.1", "2.1.1-M1");
 
 		assertThat(warnings(lines)).containsExactly(
-				TESTED_LINES + "Spring Boot 4.1.1 and Spring AI 2.0.1-M1, an untested combination." + ACTION);
+				TESTED_LINES + "Spring Boot 4.2.1 and Spring AI 2.1.1-M1, an untested combination." + ACTION);
 	}
 
 	private static ListAppender<ILoggingEvent> watchTheAutoConfiguration() {

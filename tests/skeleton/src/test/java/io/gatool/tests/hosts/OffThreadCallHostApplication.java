@@ -21,12 +21,13 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.mcp.customizer.McpServerCustomizer;
 import org.springframework.ai.mcp.customizer.McpSyncServerCustomizer;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.SpringBootConfiguration;
@@ -39,7 +40,6 @@ import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import io.gatool.boot.mcp.limit.RateLimitDecision;
@@ -47,12 +47,11 @@ import io.gatool.boot.mcp.limit.ToolRateLimiter;
 
 /**
  * An application whose MCP tool calls run off the request thread: it serves the stateful
- * transport and declares a {@code McpSyncServerCustomizer} of its own that leaves
- * {@code immediateExecution} as the MCP SDK sets it, so the SDK hands each call to a
- * worker thread of Reactor's bounded elastic scheduler. The bean is marked primary, or,
- * with {@code --host.customizer=named}, carries the name of the parameter Spring AI's
- * server bean takes it through, which are the two ways a second bean of the type gets
- * past Spring's choice of one.
+ * transport and declares a {@code McpServerCustomizer} of its own that sets
+ * {@code immediateExecution(false)}, so the SDK hands each call to a worker thread of
+ * Reactor's bounded elastic scheduler. Spring AI runs its own customizer first, so the
+ * application's has the last word. With {@code --host.customizer=deprecated} the bean is
+ * a {@code McpSyncServerCustomizer}, the type Spring AI 2.1 deprecates.
  *
  * <p>
  * The test that launches it runs it in a JVM of its own, because what a worker thread
@@ -82,7 +81,7 @@ import io.gatool.boot.mcp.limit.ToolRateLimiter;
  */
 @SpringBootConfiguration
 @EnableAutoConfiguration
-@Import({ OffThreadCallHostApplication.PrimaryCustomizer.class, OffThreadCallHostApplication.NamedCustomizer.class,
+@Import({ OffThreadCallHostApplication.OwnCustomizer.class, OffThreadCallHostApplication.DeprecatedCustomizer.class,
 		OffThreadCallHostApplication.ConvertedWithoutImmediateExecution.class })
 public class OffThreadCallHostApplication {
 
@@ -164,32 +163,27 @@ public class OffThreadCallHostApplication {
 		};
 	}
 
-	// Spring AI's server bean takes one customizer, and the primary one wins over the
-	// bean Spring AI contributes, which is the one that sets immediateExecution(true).
-	// This one sets the request timeout alone, so the SDK's default stays: a synchronous
-	// tool handler is subscribed on Schedulers.boundedElastic().
+	// Without immediate execution a synchronous tool handler is subscribed on
+	// Schedulers.boundedElastic().
 	@Configuration(proxyBeanMethods = false)
-	@ConditionalOnProperty(name = "host.customizer", havingValue = "primary", matchIfMissing = true)
-	static class PrimaryCustomizer {
+	@ConditionalOnProperty(name = "host.customizer", havingValue = "own", matchIfMissing = true)
+	static class OwnCustomizer {
 
 		@Bean
-		@Primary
-		McpSyncServerCustomizer ownServerCustomizer() {
-			return (server) -> server.requestTimeout(Duration.ofSeconds(30));
+		McpServerCustomizer<McpServer.SyncSpecification<?>> ownServerCustomizer() {
+			return (server) -> server.immediateExecution(false);
 		}
 
 	}
 
-	// Spring falls back to the name of the parameter where it finds several beans of a
-	// type, and Spring AI's server bean method calls its parameter
-	// mcpSyncServerCustomizer.
 	@Configuration(proxyBeanMethods = false)
-	@ConditionalOnProperty(name = "host.customizer", havingValue = "named")
-	static class NamedCustomizer {
+	@ConditionalOnProperty(name = "host.customizer", havingValue = "deprecated")
+	@SuppressWarnings("removal")
+	static class DeprecatedCustomizer {
 
 		@Bean
-		McpSyncServerCustomizer mcpSyncServerCustomizer() {
-			return (server) -> server.requestTimeout(Duration.ofSeconds(30));
+		McpSyncServerCustomizer deprecatedServerCustomizer() {
+			return (server) -> server.immediateExecution(false);
 		}
 
 	}
@@ -200,7 +194,7 @@ public class OffThreadCallHostApplication {
 	 * application that passes GATool's startup check.
 	 */
 	// The builder converts each synchronous tool specification as the server is built,
-	// and the customizer above left immediate execution out, so every tool is already
+	// and the customizer above turned immediate execution off, so every tool is already
 	// wrapped for Reactor's bounded elastic scheduler. Building a second McpSyncServer
 	// around the same asynchronous server changes what the setting reads and leaves
 	// those tools as they are. It stands in for a transport of the application's own

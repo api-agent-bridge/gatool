@@ -21,13 +21,16 @@ import java.util.Locale;
 import java.util.Set;
 
 import graphql.parser.ParserOptions;
+import graphql.schema.GraphQLSchema;
+import graphql.validation.ValidationError;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.gatool.core.internal.schema.SdlSchemaFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 class OperationValidatorTests {
 
@@ -45,6 +48,26 @@ class OperationValidatorTests {
 			  movieByCriteria(criteria: Criteria!): Movie
 			}
 			""", "file:/schema/oneof.graphqls"));
+
+	// A schema that takes a OneOf object in every position a document can write one.
+	private static final GraphQLSchema ONE_OF_POSITIONS = SdlSchemaFactory.schemaFrom("""
+			directive @pick(by: Lookup) on QUERY | FIELD | FRAGMENT_DEFINITION | FRAGMENT_SPREAD | INLINE_FRAGMENT \
+			| VARIABLE_DEFINITION
+			input Lookup @oneOf { id: ID  title: String }
+			input Filter { lookup: Lookup }
+			interface Node { id: ID! }
+			type Movie implements Node { id: ID!  similar(by: Lookup): Movie }
+			type Query {
+			  node: Node
+			  movie(by: Lookup): Movie
+			  byId(id: ID): Movie
+			  list(by: [Lookup!]): Movie
+			  nested(by: [[Lookup]]): Movie
+			  search(filter: Filter): Movie
+			}
+			type Mutation { rate(by: Lookup): Movie }
+			type Subscription { rated(by: Lookup): Movie }
+			""", "file:/schema/positions.graphqls");
 
 	private final OperationFileParser parser = new OperationFileParser();
 
@@ -88,7 +111,7 @@ class OperationValidatorTests {
 	void validate_nullableVariableSupplyingAOneOfField_shouldReportTheVariable() {
 		// The GraphQL specification asks a variable that supplies a OneOf field to be
 		// declared Non-Null, because a nullable one could carry null at call time and
-		// a OneOf field always holds a value. graphql-java 25.0 leaves that rule out,
+		// a OneOf field always holds a value. graphql-java 26.2 leaves that rule out,
 		// so GATool adds it, and a conforming API would refuse the same call.
 		ValidatedOperation operation = validate("""
 				query MovieById($id: ID) {
@@ -212,7 +235,7 @@ class OperationValidatorTests {
 
 	@Test
 	void validate_nullLiteralForAOneOfField_shouldReportTheField() {
-		// graphql-java 25.0 counts the keys of a OneOf literal and accepts null as a
+		// graphql-java 26.2 counts the keys of a OneOf literal and accepts null as a
 		// value, where the specification wants the one field to hold a value, and a
 		// conforming API refuses the call.
 		ValidatedOperation operation = validate("""
@@ -306,29 +329,96 @@ class OperationValidatorTests {
 	}
 
 	@Test
-	void validate_onTheGraphQlJavaTheBuildManages_shouldRunTheOneOfRulesOnEveryDocument() {
-		// graphql-java 25 calls the createRules hook on every validateDocument, ahead of
-		// the traversal, so the OneOf rule joins the run for a valid document, a
-		// document with problems and a document without an operation alike. 26 removed
-		// the hook, and a validator built on it then runs graphql-java's rules alone.
-		for (String text : new String[] { "query Q { topRatedMovies { id } }", "query Q { topRatedMovies { tagline } }",
-				"fragment F on Movie { id }" }) {
-			OperationValidator.WithOneOfRule oneOf = new OperationValidator.WithOneOfRule();
-			oneOf.validateDocument(TestSchemas.movies(), OperationFileParser.parseDocument(text), Locale.ROOT);
+	void validate_documentPastGraphQlJavasDefaultDepth_shouldPassValidation() {
+		// graphql-java 26 refuses a document deeper than 100 levels by default. GATool
+		// leaves the depth of an operation file to its author, and that of a model's
+		// document to gatool.dev.
+		String text = "query Q { movie " + "{ similar ".repeat(120) + "{ id }" + " }".repeat(120) + " }";
 
-			assertThat(oneOf.rulesCreated()).as(text).isTrue();
-		}
+		assertThat(OperationValidator.validate(ONE_OF_POSITIONS, OperationFileParser.parseDocument(text))).isEmpty();
 	}
 
 	@Test
-	void validate_whereGraphQlJavaSkippedTheHook_shouldStopNamingGraphQlJava26() {
-		// A consumer that resolves graphql-java 26 through its own override is outside
-		// the build that refuses 26, so the guard is on their side: the document must not
-		// pass as validated while the OneOf checks were left out.
-		assertThatIllegalStateException().isThrownBy(() -> OperationValidator.requireOneOfRulesRan(false))
-			.withMessageContaining("@oneOf")
-			.withMessageContaining("graphql-java 26")
-			.withMessageContaining("Spring Boot manages");
+	void validate_documentWithManyOneOfProblems_shouldStopAtAHundred() {
+		String text = "query Q { movie { " + "similar(by: { id: null }) { id } ".repeat(150) + "} }";
+
+		assertThat(OperationValidator.validate(ONE_OF_POSITIONS, OperationFileParser.parseDocument(text))).hasSize(100);
+	}
+
+	// Every place a OneOf literal can sit in a document, each holding the null literal.
+	// The schema gives the directive @pick a OneOf argument, so the literal can sit on
+	// every kind of node that takes a directive.
+	@ParameterizedTest
+	@ValueSource(strings = { "query Q { list(by: [{ id: null }]) { id } }", "query Q { list(by: { id: null }) { id } }",
+			"query Q { nested(by: [[{ id: null }]]) { id } }",
+			"query Q { ... on Query { movie(by: { id: null }) { id } } }",
+			"query Q { ... { movie(by: { id: null }) { id } } }",
+			"query Q { ...F } fragment F on Query { ...G } " + "fragment G on Query { movie(by: { id: null }) { id } }",
+			"query Q { movie(by: { id: 1 }) { similar(by: { id: null }) { id } } }",
+			"query Q { node { ... on Movie { similar(by: { id: null }) { id } } } }",
+			"query Q($by: Lookup = { id: null }) { movie(by: $by) { id } }",
+			"query Q @pick(by: { id: null }) { movie { id } }", "query Q { movie @pick(by: { id: null }) { id } }",
+			"query Q { ... @pick(by: { id: null }) { movie { id } } }",
+			"query Q { ...F @pick(by: { id: null }) } fragment F on Query { movie { id } }",
+			"query Q { ...F } fragment F on Query @pick(by: { id: null }) { movie { id } }",
+			"query Q($id: ID @pick(by: { id: null })) { movie(by: { id: 1 }) { id } other: byId(id: $id) { id } }",
+			"mutation M { rate(by: { id: null }) { id } }", "subscription S { rated(by: { id: null }) { id } }" })
+	void validate_nullLiteralForAOneOfFieldAnywhereInTheDocument_shouldReportItOnce(String text) {
+		assertThat(oneOfErrors(text)).singleElement().asString().contains("'id'", "Lookup", "is null");
+	}
+
+	@Test
+	void validate_fragmentSpreadByTwoOperations_shouldReadTheVariablesOfEach() {
+		// A fragment is checked inside each operation that spreads it, because the two
+		// operations can declare one variable name differently.
+		assertThat(oneOfErrors("""
+				query A($id: ID!) { ...F }
+				query B($id: ID) { ...F }
+				fragment F on Query { movie(by: { id: $id }) { id } }
+				""")).singleElement().asString().contains("$id", "nullable argument or input field");
+	}
+
+	@Test
+	void validate_fragmentSpreadTwiceByOneOperation_shouldReportItOnce() {
+		assertThat(oneOfErrors("""
+				query A { ...F ...F }
+				fragment F on Query { movie(by: { id: null }) { id } }
+				""")).hasSize(1);
+	}
+
+	@Test
+	void validate_fragmentsThatSpreadEachOther_shouldEndAndReportTheField() {
+		assertThat(oneOfErrors("""
+				query A { ...F }
+				fragment F on Query { ...G movie(by: { id: null }) { id } }
+				fragment G on Query { ...F }
+				""")).hasSize(1);
+	}
+
+	@Test
+	void validate_unknownNamesAroundAOneOfLiteral_shouldLeaveThemToGraphQlJava() {
+		// Each name here is one the schema does not define, so the literal's type is
+		// unknown. graphql-java reports the name, and the OneOf rule stays silent.
+		String text = """
+				query A {
+				  missing(by: { id: null }) { id }
+				  movie(missing: { id: null }) { id }
+				  ... on Missing { movie(by: { id: null }) { id } }
+				  ...Missing
+				  other: movie @missing(by: { id: null }) { id }
+				  search(filter: { missing: { id: null } }) { id }
+				}
+				""";
+		assertThat(oneOfErrors(text)).isEmpty();
+		assertThat(OperationValidator.validate(ONE_OF_POSITIONS, OperationFileParser.parseDocument(text))).isNotEmpty();
+	}
+
+	private static List<String> oneOfErrors(String text) {
+		return OperationValidator.validate(ONE_OF_POSITIONS, OperationFileParser.parseDocument(text))
+			.stream()
+			.map(ValidationError::getDescription)
+			.filter((description) -> description.contains("OneOf input object"))
+			.toList();
 	}
 
 	@Test

@@ -60,7 +60,7 @@ class McpSecurityUnsafeSwitchDefaultChainTests {
 
 		// The MCP chain permits the path and leaves it to the application, which lacks
 		// a handler for it while the resource server is off. Spring MVC sends a 404,
-		// and the container dispatches /error. Boot 4.1.1 ships without
+		// and the container dispatches /error. Boot 4.2.1 ships without
 		// ErrorPageSecurityFilter, so the default chain decides that dispatch.
 		assertThat(response.getStatusCode()).as(String.valueOf(response))
 			.isNotEqualTo(HttpStatus.UNAUTHORIZED)

@@ -105,11 +105,22 @@ class SdlSchemaFactoryTests {
 		// The generator's last step is schema validation, which raises a different
 		// exception from the parser's, and that one carries the location as well.
 		assertThatIllegalStateException().isThrownBy(() -> SdlSchemaFactory.schemaFrom("""
-				input Tree { name: String!  children: [Tree!]! }
+				input Tree { name: String!  parent: Tree! }
 				type Query { plant(tree: Tree): String }
 				""", "classpath:cycle.graphqls"))
 			.withMessageContaining("classpath:cycle.graphqls is not a valid GraphQL schema:")
 			.withMessageContaining("forms an unsatisfiable cycle");
+	}
+
+	@Test
+	void schemaFrom_inputCycleThroughANonNullList_shouldPassBecauseAnEmptyListEndsIt() {
+		// The specification allows this shape, and graphql-java refuses it before 26.
+		GraphQLSchema schema = SdlSchemaFactory.schemaFrom("""
+				input Tree { name: String!  children: [Tree!]! }
+				type Query { plant(tree: Tree): String }
+				""", "classpath:tree.graphqls");
+
+		assertThat(schema.getType("Tree")).isNotNull();
 	}
 
 	@Test

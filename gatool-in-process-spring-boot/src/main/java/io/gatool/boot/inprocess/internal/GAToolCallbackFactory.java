@@ -44,7 +44,7 @@ import io.gatool.core.model.GATool;
  *
  * <p>
  * The input type is {@code Map<String, Object>}, which is the type the tool handler
- * takes. With {@code spring-ai-model} 2.0.1 and Jackson 3.1.5,
+ * takes. With {@code spring-ai-model} 2.1.1 and Jackson 3.1.9,
  * {@code FunctionToolCallback} parses the argument text ahead of the function whether the
  * input type is a {@code String}, an {@code Object} or a {@code Map<String, Object>},
  * which is the behaviour {@link GAToolCallback} replaces.

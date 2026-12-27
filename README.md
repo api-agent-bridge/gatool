@@ -186,7 +186,7 @@ as the same GraphQL envelope the MCP path returns.
   deprecated field deeper in the selection, and one root field of several,
   reach the startup warning alone. A description written as a string ahead of
   the operation, which the September 2025 edition of GraphQL allows, is refused
-  at startup, because graphql-java 25.0 predates that syntax; the refusal says
+  at startup, because graphql-java 26.2 predates that syntax; the refusal says
   so and points at the `#` lines.
 - **The input schema** comes from the variables, with their types, their
   descriptions and their defaults. An `ID` argument accepts a string or an
@@ -208,13 +208,11 @@ as the same GraphQL envelope the MCP path returns.
   `@gatool(openWorld: false)`, which sets `openWorldHint` on the MCP tool
   definition; a file that leaves it out publishes the tool without the hint.
 - **The question the user reads** comes from `@gatool(elicit: "Delete this
-  order?")`. On the stateful Streamable HTTP transport, and on stdio with
-  `gatool.mcp.stdio.elicitation=true` in an application without a web server,
-  GATool asks the user that question through MCP elicitation before each call
-  and runs the operation after an accept. A blank question is refused the way
-  a blank title is. The section
-  [Asking the user before a call](#asking-the-user-before-a-call) has the
-  rest.
+  order?")`. On the stateful Streamable HTTP transport, and on stdio in an
+  application without a web server, GATool asks the user that question through
+  MCP elicitation before each call and runs the operation after an accept. A
+  blank question is refused the way a blank title is. The section [Asking the
+  user before a call](#asking-the-user-before-a-call) has the rest.
 - **The result** is the `data` and `errors` of the GraphQL response as JSON
   text, written again by GATool, so the response-level `extensions` and any
   other top-level key stay out, while an error's own `extensions` travel with
@@ -815,10 +813,9 @@ two response caps apply after the API computes the result.
 | `gatool.mcp.security.resource` | The canonical resource URI the metadata publishes; unset publishes the request's URL |
 | `gatool.mcp.stdio.granted-scopes` | The scopes the process that started a stdio server holds, which tools requiring scopes are checked against |
 | `gatool.mcp.stdio.log-to-stderr` | Whether a stdio server writes its log to stderr, on by default. stderr carries WARN and above until `logging.threshold.console` sets another threshold, and the log is written without making the server wait, so a host that leaves stderr unread loses lines while the server keeps answering, and a WARN line says how many once lines get through again. It applies on Logback, while the application leaves `logging.console.enabled` unset and the logging configuration to Spring Boot's defaults. On Log4j2 startup, it prints a one-line message to stderr that the log is lost, while the application leaves the log file and `logging.config` unset. On `java.util.logging` a log file leaves the stderr log on, and the application's own `logging.config` is what changes it |
-| `gatool.mcp.stdio.elicitation` | Whether a stdio server runs each tool call on the MCP SDK's thread pool so a tool marked `elicit` can ask the user, off by default. On, GATool's reader-thread customizer backs off and the deployment accepts the race of java-sdk issue 686 until the SDK release after 2.0.1 ships its repair; startup warns once. On, startup also stops in a servlet application that serves stdio, and where an application's own customizer sets `immediateExecution(true)`. A value spelled `off` stops startup: Spring Boot binds it as false, so the startup check requires the `immediateExecution(true)` that GATool's reader-thread customizer sets, and the customizer's condition compares the written value with `false` and leaves the customizer out; write `false` |
 | `gatool.elicitation.declined-answer` | The sentence the model reads after the user declined, with `{tool}` for the tool name. The default is in [Asking the user before a call](#asking-the-user-before-a-call) |
 | `gatool.elicitation.cancelled-answer` | The sentence the model reads after the user dismissed the dialog, with `{tool}` for the tool name. The default is in [Asking the user before a call](#asking-the-user-before-a-call) |
-| `gatool.elicitation.ignore-where-unsupported` | Whether a deployment that cannot ask, the stateless server, the in-process starter and stdio without `gatool.mcp.stdio.elicitation`, starts with the tools marked `elicit` running without asking, off by default. Off, startup fails and names the tools |
+| `gatool.elicitation.ignore-where-unsupported` | Whether a deployment that cannot ask, the stateless server, the in-process starter and stdio in a servlet application, starts with the tools marked `elicit` running without asking, off by default. Off, startup fails and names the tools |
 | `gatool.inputs.scalar-schemas.<Name>` | The JSON Schema fragment to publish for a custom scalar |
 | `gatool.inputs.send-explicit-nulls` | Whether a null argument for a variable that declares a default reaches the GraphQL API as an explicit null, off by default; a null for a variable without a default is sent either way |
 | `gatool.dev.experimental.generate-tools` | Which tools to write from the schema: `none` by default, `all-root-queries`, `all-root-queries-and-mutations` or `dynamic-three-step` |
@@ -968,8 +965,8 @@ one line that names the tool and the request timeout, with `{tool}` and
 The user did not answer the confirmation for {tool} within {timeout} (spring.ai.mcp.server.request-timeout), so the API was not called, and the call held its thread for that long.
 ```
 
-That line is also the trace of a client that disconnected while the handler
-waited: the MCP SDK waits for the answer until the request timeout, the call
+That line is also the trace of a client whose connection dropped while the
+handler waited: the MCP SDK waits for the answer until the request timeout, the call
 ends as `elicitation-timeout`, and Tomcat reports the closed connection at
 DEBUG once it writes the timeout answer to it. An answer that arrives after the
 request timeout meets a request id the server has dropped: the MCP SDK logs
@@ -1228,28 +1225,24 @@ request, and GATool enforces that instead of assuming it. The MCP SDK hands a
 synchronous tool handler to a worker thread of Reactor's bounded elastic
 scheduler unless the server was built with `immediateExecution(true)`. Spring
 AI's stateless server bean sets that itself, and its stateful server bean takes
-it from a `McpSyncServerCustomizer` bean that Spring AI contributes. On a
+it from a `McpServerCustomizer` bean that Spring AI contributes. On a
 worker thread, every caller would share one rate limit, and under Spring
 Security's `MODE_INHERITABLETHREADLOCAL` a call could reach the API with the
 token of another caller.
 
 **Startup stops for a server built without immediate execution.** The stateful
-server bean takes one customizer. An application's own `McpSyncServerCustomizer`
-bean beside Spring AI's stops startup, because Spring finds two beans for one
-parameter. Marked `@Primary`, or named `mcpSyncServerCustomizer` like the
-parameter of Spring AI's bean method, the application's bean takes the place of
-Spring AI's, and immediate execution goes with it unless the application's bean
-asks for it. GATool reads the setting from every `McpSyncServer` and
-`McpStatelessSyncServer` bean once every singleton exists, and a server built
-without it stops startup with a report naming the customizer that dropped it
-and the line to add:
+server bean applies every `McpServerCustomizer<McpServer.SyncSpecification<?>>`
+bean, and Spring AI's own runs first. An application's customizer therefore
+keeps immediate execution unless it sets `immediateExecution(false)`. GATool
+reads the setting from every `McpSyncServer` and `McpStatelessSyncServer` bean
+once every singleton exists, and a server built without it stops startup with a
+report naming the customizers and the line to remove. A customizer that sets
+something else sits beside Spring AI's:
 
 ```java
 @Bean
-@Primary
-McpSyncServerCustomizer serverCustomizer() {
-    return server -> server.immediateExecution(true)
-            .requestTimeout(Duration.ofSeconds(30));
+McpServerCustomizer<McpServer.SyncSpecification<?>> serverCustomizer() {
+    return server -> server.requestTimeout(Duration.ofSeconds(30));
 }
 ```
 
@@ -1376,23 +1369,15 @@ Clients whose step-up fails can be served with
 scope this server knows in the metadata and in every `401`; MCP's security best
 practices call publishing every scope a common mistake, and startup warns.
 
-Over stdio, GATool runs each tool call on the thread that reads stdin. The MCP SDK
-writes every answer through one queue that takes one answer at a time, and an
-answer emitted beside another is dropped, which closes the transport and leaves
-the server silent with its process up. An application that declares its own
-`McpSyncServerCustomizer` keeps `immediateExecution(true)` in it, and startup
-stops while that setting is left out. With `gatool.mcp.stdio.elicitation=true`
-that setting backs off, so a tool marked `elicit` can ask the user. In
-return, two answers reaching stdout at once can close the transport (java-sdk
-issue 686) until the SDK release after 2.0.1 ships its repair, and startup
-warns once. Under that property, startup stops where a customizer of the
-application's own sets `immediateExecution(true)`, because the setting holds
-each call on the thread that reads stdin, where the user's answer arrives;
-remove the setting from that customizer or leave the property off. In an
-application that keeps `spring.main.web-application-type=servlet` while it
-serves stdio, `gatool.mcp.stdio.elicitation=true` stops startup, because Spring
-AI's own customizer runs each tool call on the thread that reads stdin there,
-where the answer cannot be read. Serve stdio from an application without a web
+Over stdio, the MCP SDK runs each tool call on its thread pool, which leaves the
+thread that reads stdin free to read the user's answer to a tool marked
+`elicit`. Where the application serves such a tool, startup stops if a
+customizer of its own sets `immediateExecution(true)`, because the setting holds
+each call on the thread that reads stdin, where the answer arrives; remove the
+setting from that customizer. In an application that keeps
+`spring.main.web-application-type=servlet` while it serves stdio, a tool marked
+`elicit` stops startup as well, because Spring AI's own customizer sets
+immediate execution there. Serve stdio from an application without a web
 server, which is what GATool sets up by default.
 
 Under stdio, GATool sets `spring.main.web-application-type=none` and
@@ -1502,41 +1487,41 @@ ends before anyone is asked. The arguments the model sent are shown to the
 user as text under the question; a bearer token among them is redacted.
 
 The wait is bounded by `spring.ai.mcp.server.request-timeout`, 20 seconds by
-default, which Spring AI applies to every request the server sends to a
-client. The timeout answer names that value as `{timeout}`: in whole seconds
-from one second up, such as 20 seconds or 1 second, and in milliseconds below
-one second, such as 500 milliseconds. Startup warns when a served tool asks
-and the value is under 60 seconds; set it to the time a person needs, such as
-`5m`. The client's own tool-call timeout decides how long the model waits for
-the result: 20 seconds by default in the MCP Java SDK client and Spring AI's
-client, and an agent host sets its own. Set it at or above
+default, which Spring AI applies to every request the server sends to a client.
+The timeout answer names that value as `{timeout}`: in whole seconds from one
+second up, such as 20 seconds or 1 second, and in milliseconds below one
+second, such as 500 milliseconds. Startup warns when a served tool asks and the
+value is under 60 seconds; set it to the time a person needs, such as `5m`. The
+client's own tool-call timeout decides how long the model waits for the result:
+20 seconds by default in the MCP Java SDK client and Spring AI's client, and an
+agent host sets its own. Set it at or above
 `spring.ai.mcp.server.request-timeout`. The server keeps asking after the
 client gave up, until the user answers or the request timeout ends the wait. A
-client that disconnects or closes its session leaves the wait running too: MCP
-Java SDK 2.0.0 closes only the session's listening stream when a session
-closes, the question waits on the stream of the call, and Tomcat learns of a
-dropped connection when the timeout answer is written to it. An accept that
-arrives after the client gave up still runs the operation, and its result goes
-unread, even after the client closed the connection of the call. If the model
-retried the call in the meantime, the user is asked again, and the operation
-runs twice where the user accepts both questions. While the user decides, the
-call holds the request thread, which is how a Spring AI tool that elicits waits
-as well; Tomcat's pool, 200 threads by default, bounds how many users decide at
-once. A call whose client disconnected holds its thread until the request
-timeout, so under `5m` each abandoned question keeps a thread for up to five
-minutes, and the pool has to cover those calls beside the users deciding.
+client that closes its session ends the wait at once: MCP Java SDK 2.2.1 fails
+the open question, the call ends as `elicitation-failed`, and GATool logs an
+ERROR with the SDK's "Stream closed". A connection that drops without closing
+the session leaves the wait running, and Tomcat learns of the drop when the
+timeout answer is written to it. An accept that arrives after the client gave
+up still runs the operation, and its result goes unread, even after the client
+closed the connection of the call. If the model retried the call in the
+meantime, the user is asked again, and the operation runs twice where the user
+accepts both questions. While the user decides, the call holds the request
+thread, which is how a Spring AI tool that elicits waits as well; Tomcat's
+pool, 200 threads by default, bounds how many users decide at once. A call
+whose connection dropped holds its thread until the request timeout, so under
+`5m` each abandoned question keeps a thread for up to five minutes, and the
+pool has to cover those calls beside the users deciding.
 
 Three deployments cannot ask: the stateless server, whose handler runs without
 an exchange; the in-process starter, whose tools answer a `ChatClient` in the
-same JVM; and stdio while `gatool.mcp.stdio.elicitation` is off. Startup
-stops there naming the tools and the fix. In a servlet application that serves
-stdio, the fix is to serve stdio without a web server, with
-`spring.main.web-application-type=none`, and then set
-`gatool.mcp.stdio.elicitation=true`, because the property alone meets the
-servlet stop. With `gatool.elicitation.ignore-where-unsupported=true` the
-application starts, those tools run without asking, and startup warns once
-naming them. A file exposed to both exposure types asks on the MCP side and
-needs that property on the in-process side.
+same JVM; and stdio in a servlet application, where Spring AI runs each call on
+the thread the answer arrives on. Startup stops there naming the tools and the
+fix. For stdio the fix is to serve it without a web server, with
+`spring.main.web-application-type=none`. With
+`gatool.elicitation.ignore-where-unsupported=true` the application starts,
+those tools run without asking, and startup warns once naming them. A file
+exposed to both exposure types asks on the MCP side and needs that property on
+the in-process side.
 
 This is form-mode elicitation of MCP 2025-11-25. The 2026-07-28 revision
 removes `elicitation/create` in favour of Multi Round-Trip Requests, which a
@@ -1865,15 +1850,14 @@ record apart with a record pattern changes with the record.
 
 ## Requirements
 
-Java 21 or newer, Spring Boot 4.1.x and Spring AI 2.0.x from 2.0.1, which fixes
-CVE-2026-59279 and CVE-2026-59318. The auto-configuration is compiled against
-Spring Boot 4.1 and Spring AI 2.0 APIs, so Spring Boot 4.0.x and Spring AI 1.x
-are unsupported. Startup warns where this application runs a Spring Boot or a
-Spring AI line this release did not test, naming the tested lines and the
-versions found. The MCP starter needs Spring MVC, a servlet
-web application: every guard in front of the endpoint is a servlet filter. With
-both stacks present, Boot runs the servlet stack, GATool serves MCP there, and
-startup warns naming the `WebFilter`, `SecurityWebFilterChain` and reactive
+Java 21 or newer, Spring Boot 4.2.x and Spring AI 2.1.x. The auto-configuration
+is compiled against Spring Boot 4.2 and Spring AI 2.1 APIs, so earlier lines of
+both are unsupported. Startup warns where this application runs a Spring Boot
+or a Spring AI line this release did not test, naming the tested lines and the
+versions found. The MCP starter needs Spring MVC, a servlet web application:
+every guard in front of the endpoint is a servlet filter. With both stacks
+present, Boot runs the servlet stack, GATool serves MCP there, and startup
+warns naming the `WebFilter`, `SecurityWebFilterChain` and reactive
 `RouterFunction` beans that stay unserved; with
 `spring.main.web-application-type=reactive` set, startup stops with a message
 that says so and points at the in-process starter, whose tools run without
@@ -1887,36 +1871,6 @@ startup stops inside a native image and names the property. For a faster start
 on the JVM, Spring Boot documents the AOT cache on Java 25 and class data
 sharing on Java 21 under
 [AOT Cache and CDS](https://docs.spring.io/spring-boot/reference/packaging/aot-cache.html).
-
-**Tomcat's version comes from your build.** The MCP starter brings Tomcat through
-Spring AI's WebMVC server starter and leaves its version to the Spring Boot
-release your application builds on, so an application on Spring Boot 4.1.1 runs
-Tomcat 11.0.24. Three advisories affect that version: GHSA-9xv2-5v5q-p794 in the
-DIGEST authenticator, GHSA-h3x4-894j-xpx5 in the FORM authenticator, and
-GHSA-gcx9-497g-6cp6 in access control. Tomcat 11.0.25 fixes all three. GATool's
-own build and tests run on Tomcat 11.0.26, and the SBOM of a release lists
-11.0.26 because it records what GATool was built with. Your application's
-dependency tree shows the version it runs:
-
-```bash
-./mvnw dependency:tree -Dincludes=org.apache.tomcat.embed
-```
-
-Until a Spring Boot release manages Tomcat 11.0.25 or later, set the version in
-your own build. With `spring-boot-starter-parent` as the parent, one property
-sets it:
-
-```xml
-<properties>
-    <tomcat.version>11.0.26</tomcat.version>
-</properties>
-```
-
-With `spring-boot-dependencies` imported as a BOM, manage `tomcat-embed-core`,
-`tomcat-embed-el` and `tomcat-embed-websocket` at 11.0.26 ahead of the import,
-because Maven resolves an imported POM's properties against that POM and a
-property in your build does not reach it. With Gradle and Spring's dependency
-management plugin, `ext['tomcat.version'] = '11.0.26'` sets it.
 
 ## Standards
 
@@ -1959,24 +1913,19 @@ on, and GATool's own backs off. Such a transport answers the handshake from its
 own revision list, and the filter still refuses a superseded revision on every
 request.
 
-Two deviations are inherited from Spring AI 2.0.1 and MCP Java SDK 2.0.0. Every
-SSE event id on a `POST` response stream carries the session id, where the
-specification asks for an id unique across the session. On the stateful
-transport, a request for a method the server does not serve, `resources/list`
-on a server without the resources capability, gets its `-32601` as an SSE event
-and the stream then stays open, where the specification says the server should
-end it, so a client waits until its own timeout. Both are SDK behaviour, and a
-test pins the second until the SDK closes the stream. Two more
-are inherited the same way: a `Last-Event-ID` header opens a stream without a
-replay, so resumability is unsupported, and the SDK does not send the priming
-SSE event the specification recommends. The `Accept` header is normalised ahead
-of the transports: q-values are dropped, and `*/*` or a missing header reads as
-the two media types MCP names, so the refusal is left for a client whose header
+Three deviations are inherited from Spring AI 2.1.1 and MCP Java SDK 2.2.1. The
+SSE event that carries a response has the session id as its event id, where the
+specification asks for an id unique across the session. Two more are inherited
+the same way: a `Last-Event-ID` header opens a stream without a replay, so
+resumability is unsupported, and the SDK does not send the priming SSE event
+the specification recommends. The `Accept` header is normalised ahead of the
+transports: q-values are dropped, and `*/*` or a missing header reads as the
+two media types MCP names, so the refusal is left for a client whose header
 leaves both types out.
 
 Pagination is the rule GATool leaves to the SDK. Every `tools/list` answer holds the
 whole list and leaves `nextCursor` out, so MCP's pagination rule would have a
-cursor refused with -32602. MCP Java SDK 2.0.0 implements pagination in its schema
+cursor refused with -32602. MCP Java SDK 2.2.1 implements pagination in its schema
 and in its client and leaves the server half out, and the filter is the only place
 GATool has for such a rule, which would make it an HTTP rule while GATool serves stdio
 as well. A client that sends a cursor reads every tool either way.
@@ -2007,22 +1956,22 @@ twelve of the stateful run, each with its reason. They fall into three groups:
   them, so the fixture declares tools alone.
 - **Sampling, elicitation and multiple streams.** The first two ask the server to
   call the client, and the third wants several streams open in one session. A
-  stateless server answers a request and closes, and Spring AI 2.0.1 leaves a
+  stateless server answers a request and closes, and Spring AI 2.1.1 leaves a
   tool that takes a request context unregistered there. The stateful run passes
   all of them.
 - **Progress, logging and `logging/setLevel`, in stateless mode.** Spring AI
-  2.0.1 skips a tool method that takes a request context on a stateless server,
-  and the stateless server answers `logging/setLevel` with "Missing handler for
-  request type". All three pass in stateful mode.
+  2.1.1 skips a tool method that takes a request context on a stateless server,
+  and the stateless server answers `logging/setLevel` with "Method not found".
+  All three pass in stateful mode.
 
 A stateful server keeps a session until its client deletes it, the server
-evicts it after `gatool.mcp.sessions.idle-timeout` of silence, or the application
-stops. It keeps at most `gatool.mcp.sessions.max-count` at once, and answers `503`
-to a client that initializes past the cap. Spring AI's own auto-configuration
-leaves both settings at the transport's defaults, 100,000 sessions without
-eviction, so GATool builds the transport bean itself. Startup
-warns while stateful runs without authentication, because any caller can then
-fill the cap.
+evicts it after `gatool.mcp.sessions.idle-timeout` of silence, or the
+application stops. It keeps at most `gatool.mcp.sessions.max-count` at once,
+and answers `503` to a client that initializes past the cap. Spring AI's
+`spring.ai.mcp.server.streamable-http.max-sessions` and `session-idle-timeout`
+stay unread, because GATool builds the transport bean itself with its own two
+properties. Startup warns while stateful runs without authentication, because
+any caller can then fill the cap.
 
 That cap counts the whole server, so one caller can fill it and leave every
 other caller with `503`. Authentication bounds who may do it and leaves the

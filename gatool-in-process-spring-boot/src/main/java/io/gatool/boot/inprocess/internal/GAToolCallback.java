@@ -60,7 +60,7 @@ final class GAToolCallback implements ToolCallback {
 
 	// Jackson 3 arrives through the version Spring Boot manages, and this module already
 	// reads JSON with it. Spring AI's own parsing utility carries a deprecation for
-	// removal in 2.0.1, so reading the arguments here stays with the mapper the rest of
+	// removal in 2.1.1, so reading the arguments here stays with the mapper the rest of
 	// the starter uses. A float is read as a BigDecimal, because a model that sends a
 	// Decimal scalar past binary64 would otherwise reach the API rounded.
 	private static final JsonMapper JSON_MAPPER = JsonMapper.builder()

@@ -114,7 +114,7 @@ final class DeclaredVariables {
 	//
 	// The rule reads the default from the place itself, so it holds without leaning on
 	// what validation refused. An argument and an input field can declare one, and an
-	// item of a list literal cannot: graphql-java 25.0 puts a null item where a variable
+	// item of a list literal cannot: graphql-java 26.2 puts a null item where a variable
 	// is left out of a list, so dropping the null does not help a Non-Null item. A
 	// Non-Null variable stays outside the rule as well. It is required, so the call
 	// fails with the null dropped as it does with the null sent, and the null goes
@@ -127,7 +127,7 @@ final class DeclaredVariables {
 	// variable written there is protected by a default of its own. Validation lets a
 	// variable reach that argument only where the variable is Non-Null or declares a
 	// default, so every variable found there is either required or protected. The null
-	// has to stay away from it: graphql-java 25.0 throws a NullPointerException from its
+	// has to stay away from it: graphql-java 26.2 throws a NullPointerException from its
 	// conditional check for a null that reaches @include, for example with $flag: Boolean
 	// = true and the variables {"flag": null}.
 	static Set<String> findVariablesWithDefaults(GraphQLSchema schema, ValidatedOperation operation) {

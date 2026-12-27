@@ -35,6 +35,8 @@ import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
 import org.jspecify.annotations.Nullable;
 
+import io.gatool.core.internal.schema.Implementations;
+
 /**
  * The shortest way from a root type to every type the schema can reach.
  *
@@ -183,7 +185,7 @@ public final class SchemaPaths {
 				.forEach((member) -> reached.put(member.getName(), step + STEP + FRAGMENT + member.getName()));
 			case GraphQLInterfaceType intf -> {
 				if (viaFragment) {
-					schema.getImplementations(intf)
+					Implementations.of(schema, intf)
 						.forEach((each) -> reached.put(each.getName(), step + STEP + FRAGMENT + each.getName()));
 				}
 				else {

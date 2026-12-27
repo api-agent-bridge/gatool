@@ -367,21 +367,22 @@ public final class DynamicOperationTools {
 		// carries the locale of the host JVM.
 		ParseAndValidateResult parsed = ParseAndValidate
 			.parse(ExecutionInput.newExecutionInput(document).locale(Locale.ROOT).build());
-		if (parsed.isFailure()) {
+		Document parsedDocument = parsed.getDocument();
+		if (parsed.isFailure() || parsedDocument == null) {
 			return new ToolCallOutcome(writeRefusal(parsed.getSyntaxException(), List.of()), true);
 		}
-		List<GraphQLError> errors = List.copyOf(OperationValidator.validate(schema, parsed.getDocument()));
+		List<GraphQLError> errors = List.copyOf(OperationValidator.validate(schema, parsedDocument));
 		if (!errors.isEmpty()) {
 			return new ToolCallOutcome(writeRefusal(null, errors), true);
 		}
-		OperationDefinition operation = findSoleOperation(parsed.getDocument());
+		OperationDefinition operation = findSoleOperation(parsedDocument);
 		if (operation == null) {
 			return new ToolCallOutcome("Send one operation. A document holding several does not say which to run.",
 					true);
 		}
-		ToolCallOutcome refusal = refuseWhatASingleResultCannotAnswer(parsed.getDocument(), operation, allowMutations);
+		ToolCallOutcome refusal = refuseWhatASingleResultCannotAnswer(parsedDocument, operation, allowMutations);
 		if (refusal == null) {
-			refusal = refuseWhatTheToolsAnswerOrTheLimitsStop(parsed.getDocument(), operation, settings);
+			refusal = refuseWhatTheToolsAnswerOrTheLimitsStop(parsedDocument, operation, settings);
 		}
 		if (refusal != null) {
 			return refusal;

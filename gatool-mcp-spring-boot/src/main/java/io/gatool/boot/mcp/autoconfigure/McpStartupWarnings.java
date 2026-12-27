@@ -76,7 +76,7 @@ final class McpStartupWarnings {
 		if (unsafe.isAllowSupersededMcpRevisions()) {
 			logger.warn("gatool.mcp.security.unsafe.allow-superseded-mcp-revisions is true, so the MCP endpoint serves "
 					+ "the revisions 2024-11-05 and 2025-03-26 as well. 2025-03-26 asks a server to read JSON-RPC "
-					+ "batches, which MCP Java SDK 2.0.0 cannot, so a client on that revision may fail on a "
+					+ "batches, which MCP Java SDK 2.2.1 cannot, so a client on that revision may fail on a "
 					+ "batched request.");
 		}
 	}
@@ -226,14 +226,6 @@ final class McpStartupWarnings {
 					+ ", and spring.ai.mcp.server.request-timeout gives the user "
 					+ ElicitationSettings.inWords(timeout)
 					+ " to answer; set it to the time a person needs, such as 5m.");
-		}
-	}
-
-	static void warnOnStdioElicitation(GAToolProperties properties, Environment environment) {
-		if (properties.getMcp().getStdio().isElicitation() && SpringAiMcpKeys.servesStdio(environment)) {
-			logger.warn("stdio runs each tool call on the MCP SDK's thread pool, so a tool can ask the user ("
-					+ McpStartupStops.STDIO_ELICITATION_PROPERTY + "). Until the MCP Java SDK release after 2.0.1, "
-					+ "two answers reaching stdout at once can close the transport (java-sdk issue 686).");
 		}
 	}
 

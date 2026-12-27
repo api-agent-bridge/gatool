@@ -162,7 +162,7 @@ class Log4j2StatusLogTests {
 		assertThat(written(this.stdout)).isEmpty();
 	}
 
-	// Boot 4.1.1 registers new StatusConsoleListener(Level.WARN), and that constructor
+	// Boot 4.2.1 registers new StatusConsoleListener(Level.WARN), and that constructor
 	// takes System.out as it is at that moment, which is the stream these tests
 	// capture.
 	private Object registerAConsoleListenerTheWayBootDoes() throws Exception {

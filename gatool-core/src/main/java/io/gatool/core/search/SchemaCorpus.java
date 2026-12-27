@@ -31,6 +31,7 @@ import graphql.schema.GraphQLSchema;
 import graphql.schema.GraphQLTypeUtil;
 import org.jspecify.annotations.Nullable;
 
+import io.gatool.core.internal.schema.Implementations;
 import io.gatool.core.internal.search.ReachableTypes;
 import io.gatool.core.internal.search.SchemaPaths;
 import io.gatool.core.internal.search.SdlDescriptions;
@@ -133,7 +134,7 @@ public final class SchemaCorpus {
 		if (path != null || !(container instanceof GraphQLInterfaceType intf) || paths.containsKey(intf.getName())) {
 			return path;
 		}
-		List<String> implementations = schema.getImplementations(intf)
+		List<String> implementations = Implementations.of(schema, intf)
 			.stream()
 			.map(GraphQLObjectType::getName)
 			.sorted()

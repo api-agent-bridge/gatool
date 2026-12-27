@@ -419,7 +419,7 @@ class OperationFileParserTests {
 	@Test
 	void parse_descriptionStringAheadOfTheOperation_shouldSayWhichSyntaxCarriesTheDescription() {
 		// The September 2025 edition of GraphQL lets a string describe an operation, and
-		// graphql-java 25.0 parses the edition before it, so the file fails at the
+		// graphql-java 26.2 parses the edition before it, so the file fails at the
 		// string, and the problem adds which syntax GATool reads a description from.
 		ParsedFile file = parse("""
 				\"""Returns the highest-rated movies.\"""
@@ -430,7 +430,7 @@ class OperationFileParserTests {
 
 		assertThat(file).isNull();
 		assertThat(onlyProblemMessage()).startsWith("has invalid GraphQL syntax")
-			.contains("graphql-java 25.0 predates the September 2025 syntax")
+			.contains("graphql-java 26.2 predates the September 2025 syntax")
 			.contains("# comment line directly above the operation");
 	}
 
@@ -441,7 +441,7 @@ class OperationFileParserTests {
 		ParsedFile file = parse("\"The fields a card shows.\"\nfragment MovieCard on Movie { id title }\n");
 
 		assertThat(file).isNull();
-		assertThat(onlyProblemMessage()).contains("graphql-java 25.0 predates the September 2025 syntax");
+		assertThat(onlyProblemMessage()).contains("graphql-java 26.2 predates the September 2025 syntax");
 	}
 
 	@Test

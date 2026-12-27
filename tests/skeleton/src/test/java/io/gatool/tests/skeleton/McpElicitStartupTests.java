@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import io.modelcontextprotocol.common.McpTransportContext;
+import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpStatelessServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -27,7 +28,7 @@ import io.modelcontextprotocol.spec.McpServerSession;
 import io.modelcontextprotocol.spec.McpServerTransportProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.ai.mcp.customizer.McpSyncServerCustomizer;
+import org.springframework.ai.mcp.customizer.McpServerCustomizer;
 import org.springframework.ai.mcp.server.common.autoconfigure.McpServerAutoConfiguration;
 import org.springframework.ai.mcp.server.common.autoconfigure.McpServerJsonMapperAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -54,9 +55,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A tool marked elicit on a deployment that cannot ask: startup fails and names the tool
- * and the fix, and the ignore property lets it start and run without asking. The stdio
- * property turns the channel on, and the startup check then requires the stdio server to
- * run each tool call off the thread that reads stdin, where the user's answer arrives.
+ * and the fix, and the ignore property lets it start and run without asking. A stdio
+ * server can ask, and the startup check requires it to run each tool call off the thread
+ * that reads stdin, where the user's answer arrives.
  *
  * <p>
  * The tests of that check run with Spring AI's server bean, so the check reads the
@@ -142,111 +143,33 @@ class McpElicitStartupTests {
 	}
 
 	@Test
-	void startup_stdioWithoutTheStdioProperty_shouldStopNamingTheProperty() {
-		this.contextRunner
-			.withPropertyValues("spring.ai.mcp.server.protocol=STREAMABLE", "spring.ai.mcp.server.stdio=true")
-			.run((context) -> {
-				assertThat(context).hasFailed();
-				assertThat(context.getStartupFailure()).rootCause()
-					.isInstanceOf(InvalidConfigurationPropertyValueException.class)
-					.hasMessageContaining("topRatedMovies")
-					.hasMessageContaining("gatool.mcp.stdio.elicitation=true");
-			});
-	}
-
-	@Test
-	void startup_stdioWithoutTheStdioPropertyUnderTheIgnoreProperty_shouldStartAndWarnNamingTheTool(
-			CapturedOutput output) {
-		this.contextRunner
-			.withPropertyValues("spring.ai.mcp.server.protocol=STREAMABLE", "spring.ai.mcp.server.stdio=true",
-					"gatool.elicitation.ignore-where-unsupported=true")
-			.run((context) -> assertThat(context).hasNotFailed());
-
-		assertThat(output).contains("gatool.elicitation.ignore-where-unsupported is true, so these tools run "
-				+ "without asking the user: topRatedMovies." + System.lineSeparator());
-	}
-
-	@Test
-	void startup_stdioElicitationSetToFalse_shouldKeepTheReaderThreadCustomizerAndTheCheck() {
-		// The word false is what the customizer's condition compares with, so setting it
-		// keeps the customizer, as leaving the property unset does. The ignore property
-		// lets the elicit tool past the stop for stdio without a channel.
-		this.stdioServer
-			.withPropertyValues("gatool.mcp.stdio.elicitation=false",
-					"gatool.elicitation.ignore-where-unsupported=true")
-			.run((context) -> {
-				assertThat(context).hasNotFailed();
-				assertThat(context).hasBean("gaToolStdioMcpSyncServerCustomizer");
-				assertThat(context).hasBean("gaToolStdioImmediateExecutionStartupCheck");
-				assertThat(ImmediateExecution.of(context.getBean(McpSyncServer.class)))
-					.as("immediateExecution on the stdio server bean while gatool.mcp.stdio.elicitation is false")
-					.isTrue();
-			});
-	}
-
-	@Test
-	void startup_stdioWithTheStdioProperty_shouldDropTheReaderThreadCustomizerKeepTheCheckAndWarn(
-			CapturedOutput output) {
-		this.stdioServer.withPropertyValues("gatool.mcp.stdio.elicitation=true").run((context) -> {
+	void startup_stdioWithAnElicitTool_shouldRunToolCallsOffTheReaderThread() {
+		this.stdioServer.run((context) -> {
 			assertThat(context).hasNotFailed();
-			assertThat(context).doesNotHaveBean("gaToolStdioMcpSyncServerCustomizer");
-			assertThat(context).hasBean("gaToolStdioImmediateExecutionStartupCheck");
 			assertThat(ImmediateExecution.of(context.getBean(McpSyncServer.class)))
 				.as("immediateExecution on the stdio server bean while a tool can ask the user")
 				.isFalse();
 		});
-
-		assertThat(output).contains("stdio runs each tool call on the MCP SDK's thread pool")
-			.contains("java-sdk issue 686");
 	}
 
 	@Test
-	void startup_stdioElicitationWithAnApplicationCustomizerThatSetsImmediateExecution_shouldStop() {
-		this.stdioServer.withPropertyValues("gatool.mcp.stdio.elicitation=true")
-			.withUserConfiguration(ImmediateExecutionCustomizer.class)
-			.run((context) -> {
-				assertThat(context).hasFailed();
-				assertThat(stopOf(context)).isInstanceOf(McpSecurityException.class)
-					.hasMessageContaining("gatool.mcp.stdio.elicitation is true")
-					.hasMessageContaining("The MCP server bean 'mcpSyncServer' was built with immediateExecution(true)")
-					.hasMessageContaining("'immediateServerCustomizer', which the server took")
-					.isInstanceOfSatisfying(McpSecurityException.class,
-							(stop) -> assertThat(stop.action())
-								.contains("Remove immediateExecution(true) from that customizer")
-								.contains("gatool.mcp.stdio.elicitation"));
-			});
-	}
-
-	@Test
-	void startup_stdioElicitationSpelledOff_shouldStopOnTheMissingCustomizer(CapturedOutput output) {
-		// Boot binds off as false, while the customizer's condition compares the word
-		// itself with false and leaves the bean out. The ignore property lets the elicit
-		// tool past the stop for stdio without a channel, so the stop below is the
-		// check's.
-		this.stdioServer
-			.withPropertyValues("gatool.mcp.stdio.elicitation=off", "gatool.elicitation.ignore-where-unsupported=true")
-			.run((context) -> {
-				assertThat(context).hasFailed();
-				assertThat(stopOf(context)).isInstanceOf(McpSecurityException.class)
-					.hasMessageContaining(
-							"The MCP server bean 'mcpSyncServer' was built without immediateExecution(true)")
-					.hasMessageContaining("gatool.mcp.stdio.elicitation holds another word that binds false, such as "
-							+ "off: GATool registers its own customizer only while that property is unset or is the "
-							+ "word false.")
-					.isInstanceOfSatisfying(McpSecurityException.class, (stop) -> assertThat(stop.action())
-						.endsWith("Where gatool.mcp.stdio.elicitation holds another word for false, write false."));
-			});
-
-		// The warning is written where the bound value is false, so the server runs
-		// every tool without asking.
-		assertThat(output).contains("these tools run without asking the user: topRatedMovies");
+	void startup_stdioWithAnElicitToolUnderAnApplicationCustomizerThatSetsImmediateExecution_shouldStop() {
+		this.stdioServer.withUserConfiguration(ImmediateExecutionCustomizer.class).run((context) -> {
+			assertThat(context).hasFailed();
+			assertThat(stopOf(context)).isInstanceOf(McpSecurityException.class)
+				.hasMessageContaining("asks the user before each call")
+				.hasMessageContaining("The MCP server bean 'mcpSyncServer' was built with immediateExecution(true)")
+				.hasMessageContaining("'immediateServerCustomizer', which changed the setting")
+				.isInstanceOfSatisfying(McpSecurityException.class, (stop) -> assertThat(stop.action())
+					.isEqualTo("Remove immediateExecution(true) from that customizer."));
+		});
 	}
 
 	@Test
 	void startup_askingTransportUnderAShortRequestTimeout_shouldWarnNamingTheProperty(CapturedOutput output) {
 		this.contextRunner
 			.withPropertyValues("spring.ai.mcp.server.protocol=STREAMABLE", "spring.ai.mcp.server.stdio=true",
-					"gatool.mcp.stdio.elicitation=true", "spring.ai.mcp.server.request-timeout=5s")
+					"spring.ai.mcp.server.request-timeout=5s")
 			.run((context) -> assertThat(context).hasNotFailed());
 
 		assertThat(output).contains("1 tool asks the user before each call, and "
@@ -267,8 +190,7 @@ class McpElicitStartupTests {
 	@Test
 	void startup_askingTransportUnderTheDefaultRequestTimeout_shouldWarnWithTwentySeconds(CapturedOutput output) {
 		this.contextRunner
-			.withPropertyValues("spring.ai.mcp.server.protocol=STREAMABLE", "spring.ai.mcp.server.stdio=true",
-					"gatool.mcp.stdio.elicitation=true")
+			.withPropertyValues("spring.ai.mcp.server.protocol=STREAMABLE", "spring.ai.mcp.server.stdio=true")
 			.run((context) -> assertThat(context).hasNotFailed());
 
 		assertThat(output).contains("gives the user 20 seconds to answer");
@@ -278,7 +200,7 @@ class McpElicitStartupTests {
 	void startup_askingTransportUnderALongRequestTimeout_shouldStayQuiet(CapturedOutput output) {
 		this.contextRunner
 			.withPropertyValues("spring.ai.mcp.server.protocol=STREAMABLE", "spring.ai.mcp.server.stdio=true",
-					"gatool.mcp.stdio.elicitation=true", "spring.ai.mcp.server.request-timeout=5m")
+					"spring.ai.mcp.server.request-timeout=5m")
 			.run((context) -> assertThat(context).hasNotFailed());
 
 		assertThat(output).doesNotContain("gives the user");
@@ -295,35 +217,27 @@ class McpElicitStartupTests {
 	}
 
 	@Test
-	void startup_stdioElicitationInAServletApplication_shouldStop() {
-		this.servletStdioServer.withPropertyValues("gatool.mcp.stdio.elicitation=true").run((context) -> {
-			assertThat(context).hasFailed();
-			assertThat(context.getStartupFailure()).rootCause()
-				.isInstanceOfSatisfying(InvalidConfigurationPropertyValueException.class, (stop) -> {
-					assertThat(stop.getName()).isEqualTo("gatool.mcp.stdio.elicitation");
-					assertThat(stop.getReason()).isEqualTo("Spring AI's own customizer runs each tool call on the "
-							+ "thread that reads stdin in a servlet application, so a tool that asks the user would "
-							+ "wait for an answer that thread cannot read. Serve stdio from an application without a "
-							+ "web server, which GATool sets up with spring.main.web-application-type=none, or "
-							+ "leave this property off.");
-				});
-		});
-	}
-
-	@Test
-	void startup_stdioWithoutTheStdioPropertyInAServletApplication_shouldLeadWithServingStdioWithoutAWebServer() {
-		// Setting the property alone would move this application to the stop above, so
-		// the fix names the web application type first.
+	void startup_stdioWithAnElicitToolInAServletApplication_shouldStopNamingTheToolAndTheFix() {
 		this.servletStdioServer.run((context) -> {
 			assertThat(context).hasFailed();
 			assertThat(context.getStartupFailure()).rootCause()
 				.isInstanceOf(InvalidConfigurationPropertyValueException.class)
 				.hasMessageContaining("1 tool asks the user before each call (topRatedMovies), and this deployment "
-						+ "runs on stdio while gatool.mcp.stdio.elicitation is false, which cannot ask. Serve stdio "
-						+ "from an application without a web server, with spring.main.web-application-type=none, and "
-						+ "set gatool.mcp.stdio.elicitation=true, or set gatool.elicitation.ignore-where-unsupported=true "
-						+ "to serve these tools without asking.");
+						+ "runs on stdio in a servlet application, where Spring AI runs each tool call on the thread "
+						+ "that reads the user's answer, which cannot ask. Serve stdio from an application without a "
+						+ "web server, with spring.main.web-application-type=none, or set "
+						+ "gatool.elicitation.ignore-where-unsupported=true to serve these tools without asking.");
 		});
+	}
+
+	@Test
+	void startup_stdioInAServletApplicationUnderTheIgnoreProperty_shouldStartAndWarnNamingTheTool(
+			CapturedOutput output) {
+		this.servletStdioServer.withPropertyValues("gatool.elicitation.ignore-where-unsupported=true")
+			.run((context) -> assertThat(context).hasNotFailed());
+
+		assertThat(output).contains("gatool.elicitation.ignore-where-unsupported is true, so these tools run "
+				+ "without asking the user: topRatedMovies." + System.lineSeparator());
 	}
 
 	// The check runs as a SmartInitializingSingleton, whose exception reaches the
@@ -354,7 +268,7 @@ class McpElicitStartupTests {
 	static class ImmediateExecutionCustomizer {
 
 		@Bean
-		McpSyncServerCustomizer immediateServerCustomizer() {
+		McpServerCustomizer<McpServer.SyncSpecification<?>> immediateServerCustomizer() {
 			return (server) -> server.immediateExecution(true);
 		}
 

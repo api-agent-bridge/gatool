@@ -44,7 +44,7 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.InvalidConfigurationPropertyValueException;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
-import org.springframework.boot.security.autoconfigure.web.servlet.ConditionalOnDefaultWebSecurity;
+import org.springframework.boot.security.autoconfigure.web.servlet.ConditionalOnDefaultServletWebSecurity;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -139,7 +139,7 @@ import io.gatool.core.model.GATool;
 						+ ".OAuth2ClientWebSecurityAutoConfiguration" })
 @ConditionalOnClass(name = { GAToolMcpSecurityAutoConfiguration.HTTP_SECURITY,
 		"org.springframework.security.web.SecurityFilterChain",
-		"org.springframework.boot.security.autoconfigure.web.servlet.ConditionalOnDefaultWebSecurity" })
+		"org.springframework.boot.security.autoconfigure.web.servlet.ConditionalOnDefaultServletWebSecurity" })
 @ConditionalOnWebApplication(type = Type.SERVLET)
 @ConditionalOnProperty(prefix = "spring.ai.mcp.server", name = "enabled", havingValue = "true", matchIfMissing = true)
 @ConditionalOnBean(GAToolProperties.class)
@@ -700,7 +700,7 @@ public final class GAToolMcpSecurityAutoConfiguration {
 	// would stop startup on the missing issuer of an endpoint nobody can reach, and
 	// Spring Boot's own default chain secures the application's pages.
 	@Configuration(proxyBeanMethods = false)
-	@ConditionalOnDefaultWebSecurity
+	@ConditionalOnDefaultServletWebSecurity
 	@ConditionalOnProperty(prefix = "spring.ai.mcp.server", name = "stdio", havingValue = "false",
 			matchIfMissing = true)
 	static class ContributedChain {
@@ -763,7 +763,7 @@ public final class GAToolMcpSecurityAutoConfiguration {
 			AnonymousPaths open = anonymousPaths.getIfAvailable();
 			boolean bearer = decoderDeclared(beanFactory);
 			http.authorizeHttpRequests((requests) -> {
-				// Boot 4.1.1 dropped ErrorPageSecurityFilter, so the error dispatch of a
+				// Boot 4.2.1 dropped ErrorPageSecurityFilter, so the error dispatch of a
 				// request Spring MVC refused, such as a method the endpoint leaves
 				// unrouted, is decided by this chain on the /error path. Without this
 				// rule an anonymous request the MCP chain permitted would read a 401 with

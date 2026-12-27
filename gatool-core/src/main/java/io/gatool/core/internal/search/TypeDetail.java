@@ -36,6 +36,8 @@ import graphql.schema.GraphQLTypeUtil;
 import graphql.schema.GraphQLUnionType;
 import org.jspecify.annotations.Nullable;
 
+import io.gatool.core.internal.schema.Implementations;
+
 /**
  * One type of the schema, written as the declaration a developer would read.
  *
@@ -225,7 +227,7 @@ public final class TypeDetail {
 	// implementation of a reachable interface is reachable, so each name here is one the
 	// model can read next.
 	private static String writeImplementedBy(GraphQLSchema schema, GraphQLInterfaceType intf) {
-		List<String> implementations = schema.getImplementations(intf)
+		List<String> implementations = Implementations.of(schema, intf)
 			.stream()
 			.map(GraphQLObjectType::getName)
 			.sorted()

@@ -87,7 +87,7 @@ public final class TrustedText {
 	 * What the parser captures of the schema, and how much of it the parser reads, which
 	 * is all of it.
 	 */
-	// The four values graphql-java's own options for SDL hold in 25.0, so the schema file
+	// The four values graphql-java's own options for SDL hold in 26.2, so the schema file
 	// is read as graphql-java's own options read it. A schema nests in the wrappers of a
 	// type and in a default value, and GATool does not print it, so the depth stays
 	// lifted here.
@@ -116,7 +116,7 @@ public final class TrustedText {
 	 * @return the text with {@code \n} where the file wrote {@code \r\n} or a lone
 	 * {@code \r}
 	 */
-	// graphql-java 25.0 to 26.1 split a block string on \n alone, in
+	// graphql-java 25.0 to 26.2 split a block string on \n alone, in
 	// StringValueParsing.removeIndentation, where the specification splits it on every
 	// line terminator and joins the lines with \n. A file checked out with \r\n keeps a
 	// carriage return on every line of a block string, keeps the blank first and last
@@ -256,11 +256,11 @@ public final class TrustedText {
 	// graphql-java raises a limit as an InvalidSyntaxException, so a caller that writes
 	// "invalid syntax" ahead of the message sends the operator looking for a mistake in a
 	// file whose syntax the parser has not judged.
-	// The options here lift the three limits on length that 25.0 has, so this is for a
+	// The options here lift the three limits on length that 26.2 has, so this is for a
 	// file nested deeper than the parser follows, and for a limit a later graphql-java
 	// adds, as 26 did with the 100 characters of a numeric literal.
 	// The limits are ParseCancelledException, ParseCancelledTooDeepException and
-	// ParseCancelledTooManyCharsException in 25.0. InvalidSyntaxException is the one type
+	// ParseCancelledTooManyCharsException in 26.2. InvalidSyntaxException is the one type
 	// they share, and their name starts the same way, so the name is what is read. A
 	// limit class this code was compiled without is recognised that way as well.
 	// The size is given in characters, which GATool counts without reading the text

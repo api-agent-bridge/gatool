@@ -247,7 +247,7 @@ class McpComplianceFilterTests {
 
 		// MCP's pagination rule recommends -32602 for a cursor no answer of this server
 		// ever issued. A servlet filter is the only seat for it, so the rule would hold
-		// over HTTP while GATool serves stdio as well, and MCP Java SDK 2.0.0 leaves
+		// over HTTP while GATool serves stdio as well, and MCP Java SDK 2.2.1 leaves
 		// server-side pagination out on both. GATool waits for the SDK, and a client
 		// reads every tool either way, because one page is the whole list.
 		assertThat(this.chain.getRequest()).isNotNull();

@@ -41,7 +41,6 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
-import org.springframework.ai.mcp.customizer.McpSyncServerCustomizer;
 import org.springframework.ai.mcp.server.common.autoconfigure.McpServerAutoConfiguration;
 import org.springframework.ai.mcp.server.common.autoconfigure.McpServerStatelessAutoConfiguration;
 import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServerProperties;
@@ -58,7 +57,6 @@ import org.springframework.boot.autoconfigure.AbstractDependsOnBeanFactoryPostPr
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnNotWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type;
@@ -73,6 +71,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.security.web.context.AbstractSecurityWebApplicationInitializer;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 import tools.jackson.databind.json.JsonMapper;
@@ -182,7 +181,7 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 
 	/**
 	 * Spring Boot's property for the order of Spring Security's filter, whose default is
-	 * {@code SecurityFilterProperties.DEFAULT_FILTER_ORDER}, -100 in 4.1.1. Read as a
+	 * {@code SecurityFilterProperties.DEFAULT_FILTER_ORDER}, -100 in 4.2.1. Read as a
 	 * property, because spring-boot-security is optional on this module's path and a
 	 * class reference would bind the two.
 	 */
@@ -474,8 +473,8 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 	 * SDK subscribes a synchronous tool handler on Reactor's bounded elastic scheduler
 	 * unless the server carries that setting, and Spring AI sets it on the stateless
 	 * server itself and on the stateful server through its own
-	 * {@code McpSyncServerCustomizer} bean. An application that replaces that customizer,
-	 * or builds a server bean of its own, drops it, and every tool call then runs on a
+	 * {@code McpServerCustomizer} bean. A customizer of the application that turns it
+	 * off, or a server bean the application builds without it, puts every tool call on a
 	 * pooled thread whose security context belongs to whichever request created it.
 	 *
 	 * <p>
@@ -576,8 +575,8 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 		static class StreamableHttp {
 
 			/**
-			 * Builds the transport with the same two settings Spring AI's own bean method
-			 * gives it: the MCP mapper and the endpoint.
+			 * Builds the transport with the MCP mapper and the endpoint Spring AI's own
+			 * bean method gives it, and with GATool's body limit.
 			 *
 			 * <p>
 			 * The bean is a fallback, because Spring AI's server takes its transport by
@@ -590,6 +589,7 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 			 * this type under any name: this one backs off, and the router function and
 			 * the wrapper take the application's.
 			 * @param mcpServerJsonMapper the mapper Spring AI's own bean method uses
+			 * @param properties carries the body limit
 			 * @param environment carries Spring AI's endpoint key
 			 * @return the transport that serves the endpoint
 			 */
@@ -597,10 +597,12 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 			@Fallback
 			@ConditionalOnMissingBean
 			WebMvcStatelessServerTransport webMvcStatelessServerTransport(
-					@Qualifier("mcpServerJsonMapper") JsonMapper mcpServerJsonMapper, Environment environment) {
+					@Qualifier("mcpServerJsonMapper") JsonMapper mcpServerJsonMapper, GAToolProperties properties,
+					Environment environment) {
 				return WebMvcStatelessServerTransport.builder()
 					.jsonMapper(new JacksonMcpJsonMapper(mcpServerJsonMapper))
 					.messageEndpoint(bindStreamableHttp(environment).getMcpEndpoint())
+					.maxRequestSize(McpComplianceFilters.transportBodyLimit(properties))
 					.build();
 			}
 
@@ -665,9 +667,7 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 		 * refuses a request naming that revision, and stdio runs without a filter. Spring
 		 * AI's own bean cannot be wrapped through a condition, because GATool's
 		 * configuration runs first, so GATool builds the provider itself and Spring AI
-		 * backs off. The wrapper passes every message through unchanged, and the thread
-		 * each answer leaves on is set on the server bean by
-		 * {@link #gaToolStdioMcpSyncServerCustomizer()}.
+		 * backs off. The wrapper passes every message through unchanged.
 		 *
 		 * <p>
 		 * The wrapper is the stdio counterpart of the stateless one above, so a stdio
@@ -710,93 +710,32 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 		}
 
 		/**
-		 * Runs each stdio tool call on the thread that reads stdin.
+		 * Stops startup where a tool marked elicit is served by a stdio server that runs
+		 * tool calls on the thread that reads stdin.
 		 *
 		 * <p>
-		 * Over stdio the MCP SDK writes every answer through one queue that takes one
-		 * answer at a time. A tool call runs on a pool of threads unless the server is
-		 * told otherwise, so two answers can reach that queue at once, and the SDK then
-		 * drops the second and closes the transport in silence. The process stays up with
-		 * stdout quiet, and the client waits for an answer that has already been given
-		 * up. This bean tells the SDK to run each tool call on the thread that reads
-		 * stdin, which is the setting Spring AI applies to an HTTP server through a
-		 * customizer of its own. Spring AI's customizer carries a servlet condition, and
-		 * a stdio server is not a web application, so it is absent here.
-		 *
-		 * <p>
-		 * The MCP Java SDK repaired the queue for
-		 * <a href="https://github.com/modelcontextprotocol/java-sdk/issues/686">issue
-		 * 686</a>. This bean goes away once the SDK release carrying that repair ships,
-		 * and {@code McpSdkVersionTests} fails GATool's build on the first release after
-		 * 2.0.1 to say so.
-		 *
-		 * <p>
-		 * Spring AI's server bean takes one {@code McpSyncServerCustomizer}, so an
-		 * application's own bean of that type takes the place of this one, and the
-		 * condition below backs off for it. The startup check beside this bean stops an
-		 * application whose own customizer leaves the setting out. With
-		 * {@code gatool.mcp.stdio.elicitation} on, this bean backs off, so the server
-		 * keeps the SDK default and a tool can ask the user, and the check beside it then
-		 * stops an application whose own customizer sets immediate execution.
-		 * @return the customizer that keeps every stdio answer on the reader thread
-		 */
-		// The web condition holds this bean to a context without a web application, which
-		// is where Spring AI's own customizer is absent. An application that sets
-		// spring.ai.mcp.server.stdio=true in a servlet application keeps both, because
-		// GATool's configuration is ordered before McpServerAutoConfiguration and the
-		// missing-bean condition is evaluated against the definitions registered so far,
-		// so it cannot see Spring AI's. Spring AI's server bean injects one
-		// McpSyncServerCustomizer, and two of them would stop startup with
-		// NoUniqueBeanDefinitionException. Spring AI's customizer sets immediate
-		// execution too, so the check below passes in a servlet application that serves
-		// stdio.
-		@Bean
-		@ConditionalOnProperty(prefix = "spring.ai.mcp.server", name = "stdio", havingValue = "true")
-		@ConditionalOnProperty(prefix = "gatool.mcp.stdio", name = "elicitation", havingValue = "false",
-				matchIfMissing = true)
-		@ConditionalOnNotWebApplication
-		@ConditionalOnMissingBean(McpSyncServerCustomizer.class)
-		McpSyncServerCustomizer gaToolStdioMcpSyncServerCustomizer() {
-			return (server) -> server.immediateExecution(true);
-		}
-
-		/**
-		 * Stops startup where the stdio server bean runs tool calls on a thread that
-		 * {@code gatool.mcp.stdio.elicitation} rules out.
-		 *
-		 * <p>
-		 * While the property is false, the check requires
-		 * {@code immediateExecution(true)}. {@link RequestThreadCheck} requires it for a
-		 * servlet application and skips stdio, and stdio needs it for another reason: an
-		 * answer emitted beside another is dropped and the transport closes. While the
-		 * property is true, the check requires the setting off, because the user's answer
-		 * arrives on the thread that reads stdin, and a tool call held on that thread
-		 * would wait until the request timeout ends it. An application's own customizer
-		 * that sets immediate execution then stops startup here.
-		 *
-		 * <p>
-		 * The check reads the bound property, and the customizer's condition compares the
-		 * raw value with {@code false}, so a spelling Boot binds as false, such as
-		 * {@code off}, leaves the customizer out and stops startup here. The stateful
-		 * sync server is the one shape stdio runs on, because Spring AI serves stdio on a
-		 * stateful session and {@code stopOnAsyncServer} refuses the asynchronous
-		 * servers.
+		 * The user's answer arrives on that thread, so a tool call held on it would wait
+		 * until the request timeout ends it. The MCP SDK runs each tool call on a pool of
+		 * threads unless a customizer of the application sets
+		 * {@code immediateExecution(true)}, and that customizer stops startup here. A
+		 * servlet application is left out, because the tool specifications below refuse
+		 * to ask there. {@link RequestThreadCheck} covers HTTP, which needs the opposite
+		 * setting.
 		 * @param beanFactory holds the server beans and the customizer beans
-		 * @param properties carries {@code gatool.mcp.stdio.elicitation}
+		 * @param catalog the tools, which say whether one asks the user
+		 * @param applicationContext says whether this is a web application
 		 * @return the check that runs once every singleton exists
 		 */
 		@Bean
 		@ConditionalOnProperty(prefix = "spring.ai.mcp.server", name = "stdio", havingValue = "true")
 		SmartInitializingSingleton gaToolStdioImmediateExecutionStartupCheck(
-				ConfigurableListableBeanFactory beanFactory, GAToolProperties properties) {
+				ConfigurableListableBeanFactory beanFactory, GAToolCatalog catalog,
+				ApplicationContext applicationContext) {
 			return () -> {
-				if (properties.getMcp().getStdio().isElicitation()) {
+				if (!McpStartupStops.elicitToolNames(catalog).isEmpty()
+						&& !(applicationContext instanceof WebApplicationContext)) {
 					ImmediateExecutionCheck.requireWorkerThreadExecution(beanFactory, McpSyncServer.class,
 							ImmediateExecutionCheck::overStdioWhileAsking);
-				}
-				else {
-					ImmediateExecutionCheck.requireImmediateExecution(beanFactory, McpSyncServer.class,
-							ImmediateExecutionCheck::overStdio);
 				}
 			};
 		}
@@ -814,17 +753,20 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 			Environment environment = applicationContext.getEnvironment();
 			McpStartupStops.stopWhenTheToolCapabilityIsOff(catalog, environment);
 			boolean stdio = SpringAiMcpKeys.servesStdio(environment);
-			boolean asks = !stdio || properties.getMcp().getStdio().isElicitation();
-			if (!asks) {
-				McpStartupStops.stopWhereToolsElicitWithoutAChannel(catalog, properties,
-						"stdio while " + McpStartupStops.STDIO_ELICITATION_PROPERTY + " is false",
-						McpStartupStops.stdioElicitationFix(applicationContext));
-				McpStartupWarnings.warnWhenElicitToolsRunWithoutAsking(catalog, properties);
+			// Spring AI's own customizer runs each tool call on the thread that reads
+			// stdin
+			// in a servlet application, and the user's answer arrives on that thread.
+			boolean asks = !stdio || !(applicationContext instanceof WebApplicationContext);
+			if (asks) {
+				McpStartupWarnings.warnWhenTheRequestTimeoutIsShortForAPerson(catalog, environment);
 			}
 			else {
-				McpStartupStops.stopOnStdioElicitationInAWebApplication(properties, applicationContext);
-				McpStartupWarnings.warnOnStdioElicitation(properties, environment);
-				McpStartupWarnings.warnWhenTheRequestTimeoutIsShortForAPerson(catalog, environment);
+				McpStartupStops.stopWhereToolsElicitWithoutAChannel(catalog, properties,
+						"stdio in a servlet application, where Spring AI runs each tool call on the thread that reads "
+								+ "the user's answer",
+						"Serve stdio from an application without a web server, with "
+								+ "spring.main.web-application-type=none");
+				McpStartupWarnings.warnWhenElicitToolsRunWithoutAsking(catalog, properties);
 			}
 			Set<String> grantedScopes = null;
 			if (stdio) {
@@ -868,14 +810,13 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 		 * and the idle timeout are set.
 		 *
 		 * <p>
-		 * Spring AI 2.0.1's auto-configuration builds
-		 * {@code WebMvcStreamableServerTransportProvider} with the endpoint, the
-		 * keep-alive interval and the delete switch alone, which leaves
-		 * {@code mcp-spring-webmvc} 2.0.1's builder at its own defaults: 100,000 sessions
-		 * without idle eviction. This class builds the bean with the same three settings,
-		 * read through Spring AI's own properties class, and adds
+		 * Spring AI 2.1.1 caps the sessions through
+		 * {@code spring.ai.mcp.server.streamable-http.max-sessions}, 10,000 by default,
+		 * and {@code session-idle-timeout}. GATool sets both from
 		 * {@code gatool.mcp.sessions.max-count} and
-		 * {@code gatool.mcp.sessions.idle-timeout}. Spring AI's bean carries
+		 * {@code gatool.mcp.sessions.idle-timeout}, whose defaults are lower and which
+		 * startup checks. The endpoint, the keep-alive interval and the delete switch are
+		 * read through Spring AI's own properties class. Spring AI's bean carries
 		 * {@code @ConditionalOnMissingBean}, and this auto-configuration is ordered
 		 * before it, so Spring AI backs off and its router function serves this instance.
 		 * An application's own bean of the type still wins.
@@ -920,6 +861,7 @@ public final class GAToolMcpAutoConfiguration implements InitializingBean {
 					.disallowDelete(streamableHttp.isDisallowDelete())
 					.maxSessions(sessions.getMaxCount())
 					.sessionIdleTimeout(sessions.getIdleTimeout())
+					.maxRequestSize(McpComplianceFilters.transportBodyLimit(properties))
 					.build();
 			}
 

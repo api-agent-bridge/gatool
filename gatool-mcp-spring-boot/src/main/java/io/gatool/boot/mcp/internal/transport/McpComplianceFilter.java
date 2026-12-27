@@ -46,7 +46,7 @@ import io.gatool.core.internal.naming.ToolNameRules;
 
 /**
  * Checks each request to the MCP endpoint against the transport rules of revision
- * 2025-11-25, which Spring AI 2.0.1 leaves partly open.
+ * 2025-11-25, which Spring AI 2.1.1 leaves partly open.
  *
  * <p>
  * Four rules run here, and one rule of MCP's that this filter leaves open:
@@ -70,7 +70,7 @@ import io.gatool.core.internal.naming.ToolNameRules;
  * before the body is read. OPTIONS passes, because a browser's preflight is answered by
  * the CORS filter inside the security chain behind this one.</li>
  * <li><b>Body size.</b> A body above {@code gatool.mcp.transport.max-request-body-size}
- * gets 413. Spring Boot 4.1.1 leaves a JSON body unbounded, so this property is the only
+ * gets 413. Spring Boot 4.2.1 leaves a JSON body unbounded, so this property is the only
  * cap the endpoint has.</li>
  * <li><b>Protocol version.</b> A request carrying an {@code MCP-Protocol-Version} outside
  * the accepted revisions gets 400, which the Protocol Version Header section states as a
@@ -100,7 +100,7 @@ import io.gatool.core.internal.naming.ToolNameRules;
  * The rule MCP asks for and this filter leaves open is the cursor. Pagination says
  * "Invalid cursors SHOULD result in an error with code -32602", and a {@code tools/list}
  * carrying any cursor is invalid here, because every answer holds the whole list and
- * leaves {@code nextCursor} out. MCP Java SDK 2.0.0 implements pagination in its schema
+ * leaves {@code nextCursor} out. MCP Java SDK 2.2.1 implements pagination in its schema
  * and in its client and leaves the server half out, so both {@code McpAsyncServer} and
  * {@code McpStatelessAsyncServer} build the result from the whole tool list, leaving the
  * request's cursor unread. A servlet filter is the only seat GATool has for the rule,
@@ -147,7 +147,7 @@ import io.gatool.core.internal.naming.ToolNameRules;
  * absent header reads as the two media types MCP names.
  *
  * <p>
- * Every refusal is written as a JSON-RPC error, because Spring AI 2.0.1 writes three
+ * Every refusal is written as a JSON-RPC error, because Spring AI 2.1.1 writes three
  * different shapes on this endpoint, and a client parses one. A request refused on its
  * headers has yet to be parsed, so its error carries a null {@code id}, and the body rule
  * answers with the {@code id} the call sent. {@code McpSchema.JSONRPCResponse} requires a
@@ -458,7 +458,7 @@ public final class McpComplianceFilter implements Filter {
 		if (call.shape() == Shape.ARRAY) {
 			writeError(response, HttpServletResponse.SC_BAD_REQUEST, INVALID_REQUEST, null,
 					"This MCP endpoint reads one JSON-RPC message per request, and a batch arrived. MCP Java SDK "
-							+ "2.0.0 reads single messages alone, and the current revisions send one message at "
+							+ "2.2.1 reads single messages alone, and the current revisions send one message at "
 							+ "a time.");
 			return true;
 		}

@@ -39,7 +39,7 @@ import org.springframework.stereotype.Component;
  * A method that returns a {@link McpSchema.CallToolResult} has it passed to the client
  * unchanged, so these methods build the content types the scenarios ask for. Each one
  * uses the canonical constructor, the form that ends with the meta map, because MCP Java
- * SDK 2.0.0 deprecates the shorter forms and the build treats a deprecation warning as an
+ * SDK 2.2.1 deprecates the shorter forms and the build treats a deprecation warning as an
  * error. The tools an application builds from GraphQL operation files sit beside these,
  * and {@code tools/list} carries both.
  *
@@ -139,7 +139,7 @@ public class ConformanceTools {
 	 * Reports progress while it runs.
 	 *
 	 * <p>
-	 * A stateless server leaves this tool unregistered. Spring AI 2.0.1 skips any tool
+	 * A stateless server leaves this tool unregistered. Spring AI 2.1.1 skips any tool
 	 * method that takes a request context there, and its log says so: "Stateless servers
 	 * doesn't support bidirectional parameters." The scenario then looks for a tool that
 	 * is missing from {@code tools/list}, which is why the baseline carries it. The

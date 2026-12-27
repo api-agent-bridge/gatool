@@ -35,7 +35,7 @@ import org.springframework.util.ClassUtils;
  * <p>
  * Log4j2 reports its own trouble through its status logger: a log file it cannot create,
  * an appender a configuration names and leaves out, a rollover that failed, a collector
- * that refused the connection. Spring Boot 4.1.1 registers a console listener for those
+ * that refused the connection. Spring Boot 4.2.1 registers a console listener for those
  * reports at WARN and above when it starts the log, built with the constructor of Log4j2
  * that writes to {@code System.out}. Under stdio that stream carries the MCP messages,
  * and a server whose log file cannot be created would write such reports ahead of its

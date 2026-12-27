@@ -25,7 +25,6 @@ import java.util.Comparator;
 import java.util.List;
 
 import org.jspecify.annotations.Nullable;
-import org.springframework.test.json.JsonAssert;
 import org.springframework.test.json.JsonComparator;
 import org.springframework.test.json.JsonCompareMode;
 import tools.jackson.core.util.DefaultIndenter;
@@ -89,7 +88,7 @@ import io.gatool.core.model.GATool;
  * {@code systemProperty("gatool.snapshot.update", System.getProperty("gatool.snapshot.update"))},
  * or sets it there outright. The relative path in the example resolves against the
  * working directory of the test JVM, which Maven and Gradle both set to the module's
- * directory. The comparison uses spring-test's {@link JsonAssert} in strict mode, the
+ * directory. The comparison uses spring-test's {@link JsonComparator} in strict mode, the
  * comparator this project's own build check uses.
  *
  * @author Željko Kozina
@@ -115,7 +114,7 @@ public final class ToolContractSnapshot {
 
 	// Strict mode holds array order and refuses an unexpected field, which the sort
 	// makes safe and the contract wants.
-	private static final JsonComparator COMPARATOR = JsonAssert.comparator(JsonCompareMode.STRICT);
+	private static final JsonComparator COMPARATOR = JsonComparator.of(JsonCompareMode.STRICT);
 
 	private final String contract;
 

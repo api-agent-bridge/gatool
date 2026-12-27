@@ -48,7 +48,7 @@ import io.gatool.boot.internal.SpringAiMcpKeys;
  * takes lines again. {@link LogbackStderrLog} holds the reasons for each.
  *
  * <p>
- * Spring Boot 4.1.1 does not offer a property that points the console at stderr. Its
+ * Spring Boot 4.2.1 does not offer a property that points the console at stderr. Its
  * {@code DefaultLogbackConfiguration} creates the console appender without a target,
  * which leaves Logback's default, {@code System.out}, and its
  * {@code console-appender.xml} leaves the target out as well. So this listener attaches

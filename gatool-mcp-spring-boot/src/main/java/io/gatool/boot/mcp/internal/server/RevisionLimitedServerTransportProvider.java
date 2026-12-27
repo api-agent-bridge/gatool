@@ -31,27 +31,18 @@ import io.gatool.boot.mcp.internal.transport.McpRevisions;
  * revision, and stdio runs without a filter. Spring AI's own bean cannot be wrapped
  * through a condition, because GATool's configuration runs first, so GATool builds the
  * provider itself and Spring AI backs off. The wrapper passes every message through
- * unchanged, and the thread each answer leaves on is set on the server bean by
- * {@code gaToolStdioMcpSyncServerCustomizer}.
+ * unchanged.
  *
  * <p>
  * This is the revision half of {@link RevisionLimitedStatelessTransport}.
  *
  * <p>
  * Only that half: a stateful session sends a JSON-RPC {@code -32601} of its own for a
- * method it did not register, which is the repair
- * {@link McpErrorAnsweringStatelessHandler} makes on the stateless side. Over stdio that
- * event is the whole answer, because the messages travel on the process's standard
- * output, which stays open for the next message. Over stateful Streamable HTTP the same
- * code in MCP Java SDK 2.0.0 sends the event and leaves the response stream open:
- * {@code McpStreamableServerSession.responseStream} closes the transport after a handler
- * it found and returns after the method-not-found event without closing it. GATool
- * documents that as an inherited deviation and pins it in a test until the SDK closes the
- * stream.
+ * method it did not register, which as the stateless handler does.
  *
  * <p>
  * A stateful server reads its revisions from the transport provider, and the SDK's
- * default list carries 2025-03-26, which MCP Java SDK 2.0.0 cannot serve in full because
+ * default list carries 2025-03-26, which MCP Java SDK 2.2.1 cannot serve in full because
  * that revision requires JSON-RPC batches. Over HTTP the compliance filter refuses such a
  * session; stdio lacks that filter, so without this wrapper a stdio client could
  * negotiate a revision GATool says it does not serve.

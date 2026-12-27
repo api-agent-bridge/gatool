@@ -140,7 +140,7 @@
             <artifactId>spring-security-oauth2-resource-server</artifactId>
             <optional>true</optional>
         </dependency>
-        <!-- spring-ai-mcp brings io.modelcontextprotocol.sdk:mcp 2.0.0, which brings
+        <!-- spring-ai-mcp brings io.modelcontextprotocol.sdk:mcp 2.2.1, which brings
              mcp-core and mcp-json-jackson3, so no POM names an SDK version. -->
         <dependency>
             <groupId>org.springframework.ai</groupId>

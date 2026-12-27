@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import graphql.ParseAndValidate;
 import graphql.language.AstPrinter;
 import graphql.language.Document;
 import graphql.language.Node;
@@ -32,11 +33,9 @@ import graphql.parser.ParserOptions;
 import graphql.schema.GraphQLSchema;
 import graphql.util.TraversalControl;
 import graphql.util.TraverserContext;
-import graphql.validation.AbstractRule;
-import graphql.validation.ValidationContext;
+import graphql.validation.OperationValidationRule;
+import graphql.validation.QueryComplexityLimits;
 import graphql.validation.ValidationError;
-import graphql.validation.ValidationErrorCollector;
-import graphql.validation.Validator;
 import org.jspecify.annotations.Nullable;
 
 import io.gatool.core.internal.parser.TrustedText;
@@ -46,12 +45,15 @@ import io.gatool.core.internal.parser.TrustedText;
  * sends, and validates the printed document again.
  *
  * <p>
- * The validator is graphql-java's own with one rule beside its 35: the OneOf variable
- * rule of {@link OneOfFieldValueRule}, which 25.0 leaves out.
+ * The validator is graphql-java's own, followed by the OneOf rules of
+ * {@link OneOfFieldValueRule}, which 26.2 leaves out.
  *
  * @author Željko Kozina
  */
 public final class OperationValidator {
+
+	// Where graphql-java's own validator stops by default, kept for the two lists joined.
+	private static final int MAX_ERRORS = 100;
 
 	private final GraphQLSchema schema;
 
@@ -123,8 +125,6 @@ public final class OperationValidator {
 				: " The document holds the shared fragments of " + String.join(", ", file.sharedFragmentFiles()) + ".";
 	}
 
-	// ParseAndValidate.validate is this call with graphql-java's rules alone, so the
-	// rule set is widened here.
 	private List<ValidationError> validate(Document document) {
 		return validate(this.schema, document);
 	}
@@ -141,33 +141,19 @@ public final class OperationValidator {
 		// German laptop German text where CI prints English. Startup problems are read
 		// beside GATool's own English sentences and diffed against another machine's
 		// output, and the dynamic path publishes them to a model inside English text.
-		WithOneOfRule validator = new WithOneOfRule();
-		List<ValidationError> errors = validator.validateDocument(schema, document, Locale.ROOT);
-		requireOneOfRulesRan(validator.rulesCreated());
-		return errors;
-	}
-
-	/**
-	 * Stops where graphql-java validated the document without calling the hook that adds
-	 * the OneOf rule, since the document would otherwise pass as validated while the
-	 * checks every operation file is promised were left out.
-	 * @param rulesCreated whether graphql-java called the hook that adds the OneOf rule
-	 */
-	// graphql-java 25 calls createRules on every validateDocument, ahead of the
-	// traversal, so the flag is set for a valid document, one with problems and one
-	// without an operation alike. 26 removed the hook, and a validator built on it
-	// then runs graphql-java's own rules alone: the document validates, and the
-	// OneOf checks are gone without a word. gatool-core's build refuses 26, and a
-	// consumer's own override sits outside that build, so this is the guard on
-	// their side until the rule is rewritten on public API.
-	static void requireOneOfRulesRan(boolean rulesCreated) {
-		if (!rulesCreated) {
-			throw new IllegalStateException("graphql-java validated the document without GATool's @oneOf "
-					+ "checks, because it left out the Validator.createRules hook they are added through. "
-					+ "graphql-java 26 removed that hook, so this is what a graphql-java 26 on the classpath "
-					+ "does. Stay on the graphql-java version Spring Boot manages, which is 25, until GATool "
-					+ "rewrites the @oneOf rule on public API.");
-		}
+		//
+		// graphql-java limits a document to 100 levels and 100,000 fields unless the
+		// caller says otherwise. An operation file is the operator's own text, and the
+		// dynamic tools check a model's document against limits an operator can raise or
+		// turn off, so that default stays out of both. graphql-java's rule on repeated
+		// introspection stays out as well: it throws ahead of the errors collected so
+		// far,
+		// and the dynamic tools refuse introspection with an answer of their own.
+		List<ValidationError> errors = new ArrayList<>(ParseAndValidate.validate(schema, document,
+				(rule) -> rule != OperationValidationRule.GOOD_FAITH_INTROSPECTION, Locale.ROOT,
+				QueryComplexityLimits.NONE));
+		errors.addAll(OneOfFieldValueRule.check(schema, document));
+		return (errors.size() > MAX_ERRORS) ? errors.subList(0, MAX_ERRORS) : errors;
 	}
 
 	/**
@@ -249,29 +235,6 @@ public final class OperationValidator {
 			}
 		}, file.document());
 		return found.isEmpty() ? "an unknown position" : describe(found.getFirst(), location);
-	}
-
-	static final class WithOneOfRule extends Validator {
-
-		private boolean rulesCreated;
-
-		@Override
-		public List<AbstractRule> createRules(ValidationContext context, ValidationErrorCollector collector) {
-			this.rulesCreated = true;
-			List<AbstractRule> rules = new ArrayList<>(super.createRules(context, collector));
-			rules.add(new OneOfFieldValueRule(context, collector));
-			return rules;
-		}
-
-		/**
-		 * Returns whether graphql-java called the hook while validating, which the
-		 * version the build manages does on every document.
-		 * @return whether the OneOf rule joined the last validation
-		 */
-		boolean rulesCreated() {
-			return this.rulesCreated;
-		}
-
 	}
 
 }

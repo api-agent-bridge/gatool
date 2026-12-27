@@ -65,8 +65,6 @@ final class McpStartupStops {
 
 	static final String IGNORE_PROPERTY = "gatool.elicitation.ignore-where-unsupported";
 
-	static final String STDIO_ELICITATION_PROPERTY = "gatool.mcp.stdio.elicitation";
-
 	private static final String WEB_APPLICATION_TYPE_PROPERTY = "spring.main.web-application-type";
 
 	// The bean types a reactive application declares, by name, because each one lives
@@ -303,7 +301,7 @@ final class McpStartupStops {
 	 * Fails startup for stdio under the {@code STATELESS} protocol.
 	 * @param environment the environment the protocol and the stdio flag are read from
 	 */
-	// Every MCP server auto-configuration in Spring AI 2.0.1 backs off for stdio with
+	// Every MCP server auto-configuration in Spring AI 2.1.1 backs off for stdio with
 	// the STATELESS protocol, so the application would start without a server. Boot's
 	// own analyzer reports this exception with the property that carries the value,
 	// and the value passed is the one the environment holds, so the analyzer prints
@@ -337,42 +335,6 @@ final class McpStartupStops {
 				toolsAskingBeforeEachCall(asking) + " (" + String.join(", ", asking) + "), and this deployment runs on "
 						+ transport + ", which cannot ask. " + fix + ", or set " + IGNORE_PROPERTY
 						+ "=true to serve these tools without asking.");
-	}
-
-	/**
-	 * Returns the fix the stop for stdio without {@code gatool.mcp.stdio.elicitation}
-	 * names. A servlet application that serves stdio would meet
-	 * {@link #stopOnStdioElicitationInAWebApplication} once it set the property, so its
-	 * fix leads with serving stdio without a web server.
-	 * @param applicationContext says whether this is a web application
-	 * @return the fix, written to be followed by the ignore property as the other choice
-	 */
-	static String stdioElicitationFix(ApplicationContext applicationContext) {
-		String setTheProperty = STDIO_ELICITATION_PROPERTY + "=true";
-		if (applicationContext instanceof WebApplicationContext) {
-			return "Serve stdio from an application without a web server, with " + WEB_APPLICATION_TYPE_PROPERTY
-					+ "=none, and set " + setTheProperty;
-		}
-		return "Set " + setTheProperty;
-	}
-
-	/**
-	 * Fails startup where a servlet application serves stdio with the stdio elicitation
-	 * property on: Spring AI's own servlet customizer keeps every tool call on the thread
-	 * that reads stdin there, so the wait for the user would time out.
-	 * @param properties carries the stdio property
-	 * @param applicationContext says whether this is a web application
-	 */
-	static void stopOnStdioElicitationInAWebApplication(GAToolProperties properties,
-			ApplicationContext applicationContext) {
-		if (properties.getMcp().getStdio().isElicitation() && applicationContext instanceof WebApplicationContext
-				&& SpringAiMcpKeys.servesStdio(applicationContext.getEnvironment())) {
-			throw new InvalidConfigurationPropertyValueException(STDIO_ELICITATION_PROPERTY, true,
-					"Spring AI's own customizer runs each tool call on the thread that reads stdin in a servlet "
-							+ "application, so a tool that asks the user would wait for an answer that thread "
-							+ "cannot read. Serve stdio from an application without a web server, which GATool "
-							+ "sets up with spring.main.web-application-type=none, or leave this property off.");
-		}
 	}
 
 	static List<String> elicitToolNames(GAToolCatalog catalog) {
