@@ -39,6 +39,7 @@ import io.gatool.boot.execution.GraphQlExecutor;
 import io.gatool.boot.execution.ToolCallFailedException;
 import io.gatool.boot.internal.CauseChain;
 import io.gatool.boot.internal.credentials.CredentialUnavailableException;
+import io.gatool.boot.internal.schema.SchemaUrlReader;
 import io.gatool.core.internal.operation.NullArguments;
 import io.gatool.core.internal.operation.OperationType;
 import io.gatool.core.internal.operation.ToolOperation;
@@ -563,10 +564,11 @@ public final class ToolCallRunner {
 		else if (ex.isRedirect()) {
 			// A redirect is the URL being wrong, which is the operator's to fix as a
 			// credential is, and the model cannot act on it. The Location goes to the
-			// log alone, redacted, because a sign-in redirect can carry a token in it.
+			// log alone, without its query and userinfo, because a sign-in redirect can
+			// carry a token in the one and a password in the other.
 			String location = ex.redirectLocation();
 			logger.warn(describeTool(operation) + ANSWERED + ex.status() + ", a redirect"
-					+ ((location != null) ? " to " + cut(redact(location)) : "")
+					+ ((location != null) ? " to " + cut(redact(SchemaUrlReader.printable(location))) : "")
 					+ ", which GATool does not follow on a call. Set gatool.api.url to the URL the API "
 					+ "answers at.");
 		}

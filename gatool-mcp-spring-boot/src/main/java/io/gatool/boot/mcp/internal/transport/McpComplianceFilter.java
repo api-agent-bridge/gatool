@@ -122,10 +122,11 @@ import io.gatool.core.internal.naming.ToolNameRules;
  * The filter runs ahead of Spring Security, so it buffers and parses a body before any
  * token is checked. That work is bounded by
  * {@code gatool.mcp.transport.max-request-body-size} and by Jackson's own limits on
- * nesting and string length, so an unauthenticated caller costs this server at most one
- * bounded read per request. MCP asks for the Origin check ahead of everything else, which
- * is why the filter sits here and why that check runs before the body is read: a page
- * from a foreign origin costs this server its headers alone.
+ * nesting and string length, and {@link JsonRpcOutline} keeps the few members the rules
+ * read, so an unauthenticated caller costs this server at most one read per request and a
+ * few times the bytes it sent. MCP asks for the Origin check ahead of everything else,
+ * which is why the filter sits here and why that check runs before the body is read: a
+ * page from a foreign origin costs this server its headers alone.
  *
  * <p>
  * The body rule also refuses what the SDK's own request record refuses in its
@@ -563,7 +564,7 @@ public final class McpComplianceFilter implements Filter {
 		}
 		JsonNode message;
 		try {
-			message = this.jsonMapper.readTree(bodyText);
+			message = JsonRpcOutline.read(bodyText, this.jsonMapper);
 		}
 		catch (JacksonException ex) {
 			return JsonRpcBody.INVALID;

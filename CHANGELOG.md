@@ -62,6 +62,24 @@
 - `gatool.mcp.transport.max-request-body-size` also sets the limit of Spring
   AI's transport, whose own default of 16 MiB would refuse a larger body.
 
+### Security fixes
+
+- A password in the userinfo of `gatool.api.url` no longer reaches the log, the
+  exception the in-process starter hands to Spring AI, or the traces. GATool
+  takes the `user:password@` part out before it calls the API. The JDK, Jetty
+  and Reactor Netty clients did not send it, and Apache HttpClient refused the
+  URL, so a credential belongs in `gatool.api.credentials`.
+- The WARN line for a redirect names the `Location` without its query and
+  userinfo, because a sign-in redirect can carry a token there.
+- The request for a token under `client-credentials` and `token-exchange`
+  leaves a redirect unfollowed, whatever `spring.http.clients.redirects` says.
+  A `307` or `308` used to send the client secret or the caller's token on to
+  the host it named. If your token endpoint answers with a redirect, set the
+  provider's `token-uri` to the final URL.
+- The MCP endpoint keeps only the few JSON-RPC members it checks when it reads
+  a body ahead of the token check. A body of 256 KB made of empty objects used
+  to cost about 10 MB of heap for a caller without a token.
+
 ### Fixes
 
 - Under `spring.main.lazy-initialization=true`, the in-process starter now
