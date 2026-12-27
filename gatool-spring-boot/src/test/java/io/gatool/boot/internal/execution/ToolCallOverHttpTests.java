@@ -18,6 +18,8 @@ package io.gatool.boot.internal.execution;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -37,9 +39,11 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.json.JsonMapper;
 
+import io.gatool.boot.execution.ToolCallFailedException;
 import io.gatool.boot.internal.credentials.ForwardedTokenCredentialStrategy;
 import io.gatool.boot.internal.execution.ToolCallRunner.PartialResults;
 import io.gatool.core.internal.operation.OperationType;
@@ -48,6 +52,7 @@ import io.gatool.core.internal.operation.ToolOperation;
 import io.gatool.core.model.ToolCallOutcome;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /**
  * The runner behind the remote executor, against the JDK's own HTTP server, so each
@@ -67,6 +72,8 @@ class ToolCallOverHttpTests {
 	private final AtomicReference<String> contentType = new AtomicReference<>("application/json");
 
 	private final AtomicReference<String> body = new AtomicReference<>("{\"data\":{\"topRatedMovies\":[]}}");
+
+	private final AtomicReference<@Nullable String> location = new AtomicReference<>();
 
 	private HttpServer server;
 
@@ -170,6 +177,47 @@ class ToolCallOverHttpTests {
 			.allSatisfy((event) -> assertThat(event.getFormattedMessage()).doesNotContain("secret-key-value"));
 	}
 
+	@Test
+	void run_apiUrlCarryingAPasswordAndACallThatFails_shouldKeepThePasswordOutOfTheLogAndTheCause() {
+		// Spring names the URL it called in the message of a transport failure, and the
+		// in-process surface hands the exception with that message to Spring AI.
+		ListAppender<ILoggingEvent> warnings = watchTheRunner();
+		String url = urlWithAPassword();
+		stopApi();
+
+		ToolCallFailedException failure = catchThrowableOfType(ToolCallFailedException.class,
+				() -> runner(url).run(operation(), Map.of()));
+
+		assertThat(failure).hasCauseInstanceOf(ResourceAccessException.class);
+		assertThat(failure).hasStackTraceContaining("/graphql");
+		assertThat(stackTraceOf(failure)).doesNotContain("s3cret");
+		assertThat(warnings.list).isNotEmpty()
+			.allSatisfy((event) -> assertThat(event.getFormattedMessage()).doesNotContain("s3cret"));
+	}
+
+	@Test
+	void run_redirectOfAnApiUrlCarryingAPassword_shouldLogTheLocationWithoutThePasswordAndTheQuery() {
+		// A relative Location is resolved against the API URL, and a sign-in redirect
+		// can carry a token in its query.
+		ListAppender<ILoggingEvent> warnings = watchTheRunner();
+		this.status.set(307);
+		this.location.set("/login?session_token=t0ken");
+
+		runner(urlWithAPassword()).run(operation(), Map.of());
+
+		assertThat(warnings.list).singleElement()
+			.satisfies((event) -> assertThat(event.getFormattedMessage())
+				.contains("a redirect to http://127.0.0.1:" + this.server.getAddress().getPort() + "/login, which")
+				.doesNotContain("s3cret")
+				.doesNotContain("t0ken"));
+	}
+
+	private static String stackTraceOf(Throwable failure) {
+		StringWriter trace = new StringWriter();
+		failure.printStackTrace(new PrintWriter(trace));
+		return trace.toString();
+	}
+
 	private static ListAppender<ILoggingEvent> watchTheRunner() {
 		Logger logger = (Logger) LoggerFactory.getLogger(ToolCallRunner.class);
 		ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -188,9 +236,20 @@ class ToolCallOverHttpTests {
 			.build();
 	}
 
+	private static ToolCallRunner runner(String url) {
+		return ToolCallRunner
+			.builder(new RemoteGraphQlExecutor(RestClient.builder(), url, null),
+					new GraphQlResultWriter(JsonMapper.builder().build()))
+			.maxCharacters(60000)
+			.build();
+	}
+
 	private void answer(HttpExchange exchange) throws IOException {
 		byte[] bytes = this.body.get().getBytes(StandardCharsets.UTF_8);
 		exchange.getResponseHeaders().add("Content-Type", this.contentType.get());
+		if (this.location.get() != null) {
+			exchange.getResponseHeaders().add("Location", this.location.get());
+		}
 		exchange.sendResponseHeaders(this.status.get(), (bytes.length != 0) ? bytes.length : -1);
 		try (OutputStream out = exchange.getResponseBody()) {
 			out.write(bytes);
@@ -199,6 +258,10 @@ class ToolCallOverHttpTests {
 
 	private String url() {
 		return "http://127.0.0.1:" + this.server.getAddress().getPort() + "/graphql";
+	}
+
+	private String urlWithAPassword() {
+		return url().replace("http://", "http://gatool:s3cret@");
 	}
 
 	private static ToolOperation operation() {

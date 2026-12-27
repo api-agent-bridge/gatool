@@ -110,7 +110,8 @@ public final class RemoteGraphQlExecutor implements GraphQlExecutor {
 
 	private final @Nullable ClientHttpRequestInterceptor credential;
 
-	// The URL a relative Location is resolved against, for the operator's log line.
+	// The URL every document goes to, without userinfo. A relative Location is resolved
+	// against it for the operator's log line.
 	private final URI url;
 
 	/**
@@ -141,6 +142,7 @@ public final class RemoteGraphQlExecutor implements GraphQlExecutor {
 	 */
 	public RemoteGraphQlExecutor(RestClient.Builder restClientBuilder, String url,
 			@Nullable ClientHttpRequestInterceptor credential, JsonMapper jsonMapper) {
+		this.url = withoutUserinfo(URI.create(url));
 		RestClient.Builder builder = restClientBuilder.clone();
 		if (credential != null) {
 			builder = builder.requestInterceptor(credential);
@@ -153,10 +155,26 @@ public final class RemoteGraphQlExecutor implements GraphQlExecutor {
 		builder = builder.configureMessageConverters((converters) -> converters.configureMessageConvertersList(
 				(list) -> list.replaceAll((converter) -> (converter instanceof JacksonJsonHttpMessageConverter json)
 						? new ErrorsOfAnyShapeConverter(json) : converter)));
-		this.client = HttpSyncGraphQlClient.builder(builder).url(url).build();
+		this.client = HttpSyncGraphQlClient.builder(builder).url(this.url.toString()).build();
 		this.jsonMapper = jsonMapper;
 		this.credential = credential;
-		this.url = URI.create(url);
+	}
+
+	// Takes the user:password@ part out of the URL before a client sees it.
+	//
+	// The HTTP clients Spring Boot has a builder for do not send it: the JDK's two,
+	// Jetty and Reactor Netty ignore it, and Apache HttpClient refuses the URL. Spring
+	// does write the URL into the message of every transport failure and into the
+	// http.url of its observation, so a password left here reaches the log, the cause
+	// the in-process surface hands to Spring AI, and the traces.
+	private static URI withoutUserinfo(URI url) {
+		String authority = url.getRawAuthority();
+		int at = (authority != null) ? authority.lastIndexOf('@') : -1;
+		if (at < 0) {
+			return url;
+		}
+		return URI.create(url.getScheme() + "://" + authority.substring(at + 1) + url.getRawPath()
+				+ ((url.getRawQuery() != null) ? "?" + url.getRawQuery() : ""));
 	}
 
 	@Override

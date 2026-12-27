@@ -16,9 +16,22 @@
 
 package io.gatool.boot.internal.execution;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
+import org.springframework.boot.http.client.HttpRedirects;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.util.unit.DataSize;
 import org.springframework.web.client.RestClient;
@@ -62,13 +75,65 @@ class RemoteHttpClientsTests {
 	}
 
 	@Test
-	void tokenEndpointClientBuilder_builderThatSetsPropertiesThroughReflection_shouldBuildTheClient() {
-		// The token request keeps the redirect rule of the application, so the
-		// reflective builder is asked for the deadlines alone, which it can set.
+	void tokenEndpointClientBuilder_builderThatSetsPropertiesThroughReflection_shouldStopWithTheSameSentence() {
 		RemoteHttpClients clients = new RemoteHttpClients(RestClient.builder(), HttpClientSettings.defaults(),
 				ClientHttpRequestFactoryBuilder.of(FactoryOfTheApplication::new));
 
-		assertThat(clients.tokenEndpointClientBuilder()).isNotNull();
+		assertThatIllegalStateException().isThrownBy(clients::tokenEndpointClientBuilder)
+			.withMessageStartingWith("GATool asks the application's ClientHttpRequestFactoryBuilder for a request "
+					+ "factory that leaves redirects unfollowed");
+	}
+
+	@ParameterizedTest
+	@EnumSource(names = { "FOLLOW_WHEN_POSSIBLE", "FOLLOW" })
+	void tokenEndpointClientBuilder_issuerAnsweringARedirect_shouldKeepTheClientSecretFromTheOtherHost(
+			HttpRedirects ofTheApplication) throws IOException {
+		// The JDK client posts the whole form again on a 307, and the form carries the
+		// client secret under client_secret_post.
+		List<String> receivedByTheOtherHost = new CopyOnWriteArrayList<>();
+		HttpServer otherHost = serve((exchange) -> {
+			receivedByTheOtherHost.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+			exchange.sendResponseHeaders(200, -1);
+		});
+		HttpServer issuer = serve((exchange) -> {
+			exchange.getResponseHeaders().add("Location", urlOf(otherHost));
+			exchange.sendResponseHeaders(307, -1);
+		});
+		RemoteHttpClients clients = new RemoteHttpClients(RestClient.builder(),
+				HttpClientSettings.defaults().withRedirects(ofTheApplication), ClientHttpRequestFactoryBuilder.jdk());
+		RestClient.Builder builder = clients.tokenEndpointClientBuilder();
+		assertThat(builder).isNotNull();
+
+		try {
+			HttpStatusCode status = builder.build()
+				.post()
+				.uri(urlOf(issuer))
+				.contentType(MediaType.APPLICATION_FORM_URLENCODED)
+				.body("grant_type=client_credentials&client_secret=s3cret")
+				.exchange((request, response) -> response.getStatusCode());
+
+			assertThat(status.value()).isEqualTo(307);
+			assertThat(receivedByTheOtherHost).isEmpty();
+		}
+		finally {
+			issuer.stop(0);
+			otherHost.stop(0);
+		}
+	}
+
+	private static HttpServer serve(HttpHandler handler) throws IOException {
+		HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		server.createContext("/token", (exchange) -> {
+			try (exchange) {
+				handler.handle(exchange);
+			}
+		});
+		server.start();
+		return server;
+	}
+
+	private static String urlOf(HttpServer server) {
+		return "http://127.0.0.1:" + server.getAddress().getPort() + "/token";
 	}
 
 	@Test

@@ -16,10 +16,12 @@
 
 package io.gatool.boot.mcp.internal.transport;
 
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.sun.management.ThreadMXBean;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.http.HttpServletRequest;
@@ -938,6 +940,60 @@ class McpComplianceFilterTests {
 			.isThrownBy(() -> filter(List.of(), false).doFilter(initializePost("/mcp"), this.response, failingChain));
 
 		assertThat(RequestThread.isBound()).isFalse();
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "[%s]", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"x\":[%s]}}",
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"a\",\"arguments\":{\"x\":[%s]}}}" })
+	void doFilter_bodyOfManyEmptyObjects_shouldAllocateAFewTimesTheBodyAlone(String template) throws Exception {
+		// The filter runs ahead of the token check, so anyone can send this body. A tree
+		// of it takes about 31 times the bytes that arrived.
+		String body = template.formatted("{},".repeat(85_000) + "{}");
+		filter(List.of(), false).doFilter(post("/mcp", body), new MockHttpServletResponse(), new MockFilterChain());
+		MockHttpServletRequest request = post("/mcp", body);
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+
+		long before = threads.getCurrentThreadAllocatedBytes();
+		filter(List.of(), false).doFilter(request, this.response, this.chain);
+		long allocated = threads.getCurrentThreadAllocatedBytes() - before;
+
+		assertThat(allocated).isLessThan(8L * body.length());
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"x\":[1,}}",
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"} {}", "[{\"a\":tru}]",
+			"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"" })
+	void doFilter_bodyBrokenOutsideTheMembersTheFilterReads_shouldAnswerAParseError(String body) throws Exception {
+		filter(List.of(), false).doFilter(post("/mcp", body), this.response, this.chain);
+
+		assertThat(this.chain.getRequest()).isNull();
+		assertThat(this.response.getStatus()).isEqualTo(400);
+		assertThat(JSON.readTree(this.response.getContentAsString()).path("error").path("code").asInt())
+			.isEqualTo(-32700);
+	}
+
+	@Test
+	void doFilter_memberWrittenTwice_shouldReadTheLastOneAsTheServerDoes() throws Exception {
+		// The SDK reads the message into a map, where the last member wins. The security
+		// chain checks the scopes of the name this filter read, so both have to agree.
+		filter(List.of(), false)
+			.doFilter(
+					post("/mcp",
+							"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"first\"},"
+									+ "\"params\":{\"name\":\"second\",\"name\":\"third\"}}"),
+					this.response, this.chain);
+
+		assertThat(delivered().getAttribute(McpComplianceFilter.TOOL_NAME_ATTRIBUTE)).isEqualTo("third");
+	}
+
+	@Test
+	void doFilter_paramsWrittenTwiceWithTheNameInTheFirstAlone_shouldAnswerInvalidParams() throws Exception {
+		filter(List.of(), false).doFilter(post("/mcp", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\","
+				+ "\"params\":{\"name\":\"first\"},\"params\":{}}"), this.response, this.chain);
+
+		assertThat(this.chain.getRequest()).isNull();
+		assertThat(this.response.getContentAsString()).contains("tools/call lacks a tool name");
 	}
 
 	// The request the filter handed the chain, with the wrapper it installed.

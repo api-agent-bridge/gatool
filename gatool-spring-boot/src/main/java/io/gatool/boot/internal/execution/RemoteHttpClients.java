@@ -40,8 +40,9 @@ import org.springframework.web.client.RestClient;
  * things are GATool's own. Redirects are left unfollowed: on a call, the JDK would turn a
  * redirected POST into a GET without a body on a 301, 302 or 303, and would carry a
  * credential in a custom header to whatever host the {@code Location} names; the schema
- * fetch follows redirects itself under a rule of its own. The body is capped at the size
- * the caller passes, {@code gatool.api.max-response-size} for a tool call and
+ * fetch follows redirects itself under a rule of its own; and a token request would carry
+ * the client secret there. The body is capped at the size the caller passes,
+ * {@code gatool.api.max-response-size} for a tool call and
  * {@code gatool.api.schema.max-size} for the schema fetch, and the cap wraps the body
  * alone.
  *
@@ -146,8 +147,11 @@ public final class RemoteHttpClients {
 	 * <p>
 	 * The factory is built from the application's own builder and settings, so the SSL
 	 * bundle and the client implementation are the ones every other client of the
-	 * application has. The response size cap and the redirect rule of the API client stay
-	 * out, because they belong to the answer of a GraphQL API.
+	 * application has. Redirects are left unfollowed, whatever
+	 * {@code spring.http.clients.redirects} says: the token request carries the client
+	 * secret, or the caller's own token in an exchange, and a client that follows a 307
+	 * or a 308 posts both to the host the {@code Location} names. The response size cap
+	 * of the API client stays out, because it belongs to the answer of a GraphQL API.
 	 * @return the builder, or {@code null} where Boot's builder bean is absent
 	 */
 	// The factory Boot's builder brings is built from the application's settings alone.
@@ -158,7 +162,7 @@ public final class RemoteHttpClients {
 		if (this.bootBuilder == null) {
 			return null;
 		}
-		return this.bootBuilder.clone().requestFactory(this.requestFactoryBuilder.build(deadlinedSettings()));
+		return this.bootBuilder.clone().requestFactory(buildWithoutRedirects());
 	}
 
 	/**

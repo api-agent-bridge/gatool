@@ -779,7 +779,7 @@ two response caps apply after the API computes the result.
 
 | Property | What it does |
 | --- | --- |
-| `gatool.api.url` | The GraphQL API every document goes to. A redirect from it is left unfollowed and reported with its status, so name the URL the API answers at |
+| `gatool.api.url` | The GraphQL API every document goes to. A redirect from it is left unfollowed and reported with its status, so name the URL the API answers at. GATool takes a `user:password@` part out of the URL before it calls the API; `gatool.api.credentials` is where a credential goes |
 | `gatool.api.schema.location` | The schema that operations validate against: a `classpath:` or `file:` resource, an `https://` URL, or a protocol a Spring Cloud module registers |
 | `gatool.api.schema.header-name` | The header that carries a registry key when the location is an `http` or `https` URL |
 | `gatool.api.schema.header-value` | Its value, kept in the environment |
@@ -850,8 +850,9 @@ application left unset, 3 seconds to connect and 15 for an answer, and says so
 at INFO, because a call to an API that stops answering would otherwise hold
 the thread until the socket closes. Under `client-credentials` and
 `token-exchange` the request to the issuer's token endpoint waits under the
-same two deadlines. When the API takes longer to answer a query
-than the read timeout, before the status arrives or inside the body, the model
+same two deadlines, and a redirect from it is left unfollowed, because that
+request carries the client secret or the caller's token. When the API takes
+longer to answer a query than the read timeout, before the status arrives or inside the body, the model
 reads that, with the deadline and the property that sets it, and is asked for
 fewer fields or a smaller page, because the same call is likely to take as long
 again. When the connection did not open, the
